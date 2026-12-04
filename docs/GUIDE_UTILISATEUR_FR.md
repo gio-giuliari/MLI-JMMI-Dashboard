@@ -15,7 +15,7 @@ Tant que le tableau de bord n'est pas publié en ligne :
 | Pendant la collecte (chaque jour) | Suivi quotidien | Export Kobo (.xlsx) + outil Kobo | `MLI_ICSM_<mois>_maj_quotidienne_….xlsx`, avec notamment : **Manques_a_combler** (où relever encore des prix, cercle par cercle), **Nombre_Prix** (rouge = aucun prix ; orange = 1 ou 2 prix, pas assez pour le MEB ; jaune = 3 prix, sous l'objectif de 4 : continuer la collecte), prix médians, **Enqueteurs** (points à vérifier par enquêteur) |
 | Fin de la collecte | Nettoyage → Pour suivi | Export Kobo + outil Kobo | `MLI_ICSM_<mois>_suivi_a_verifier_….xlsx`, à remplir par l'équipe de suivi |
 | Après la revue | Nettoyage → Finale | Export Kobo + outil Kobo + classeur « suivi à vérifier » **rempli** ; vérifier les taux EUR et USD | `REACH_MLI_Dataset_ICSM_<Mois>-<Année>.xlsx` (données nettoyées, prix en euros et en dollars) |
-| Ensuite | Analyse mensuelle | Classeur « Finale » (+ classeur d'analyse du mois précédent, facultatif) | `REACH_MLI_Analyse_ICSM_<Mois>-<Année>.xlsx` (prix médians, coût du panier alimentaire du MEB, score de fonctionnalité, analyse descriptive par cercle ; seulement avec le mois précédent : évolution du MEB et **évolution des prix**) et la **page de synthèse** `REACH_MLI_Synthese_ICSM_<Mois>-<Année>.html` (second bouton de téléchargement ; carte du MEB par région, du bleu clair au bleu foncé selon le coût) |
+| Ensuite | Analyse mensuelle | Classeur « Finale » (+ classeur d'analyse du mois précédent, facultatif) | `REACH_MLI_Analyse_ICSM_<Mois>-<Année>.xlsx` (prix médians, coût du panier alimentaire du MEB, score de fonctionnalité, analyse descriptive par cercle ; seulement avec le mois précédent : évolution du MEB et **évolution des prix**) et la **page de synthèse** `REACH_MLI_Synthese_ICSM_<Mois>-<Année>.html` (second bouton de téléchargement ; carte du MEB par cercle, du bleu clair au bleu foncé selon le coût, et fonctionnalité des marchés : score par cercle et par dimension, accès, disponibilité, stocks, approvisionnement, clients et vendeurs) |
 
 ## Pendant la collecte : le suivi quotidien
 - **Manques_a_combler** (premier onglet) : une ligne par cercle évalué. Elle indique :
@@ -91,7 +91,7 @@ Les valeurs -999 (« ne sait pas ») et les réponses du type « RAS » sont mis
 
 ## Ce qu'il faut savoir sur le panier alimentaire du MEB
 - **Composition par zone :** le panier dépend de la zone du CWG (ancienne région). Seules la céréale et le tubercule changent : mil, maïs et pomme de terre à Sikasso, riz, ou semoule à Kidal.
-- **Calcul :** le coût est calculé par cercle (marché), par région et pour l'ensemble des marchés, comme pour la RCA (pas de total par zone du CWG). Il est donné par personne et pour un ménage de 5 personnes. La colonne Note indique, pour chaque cercle, les articles payés au prix de secours.
+- **Calcul :** le coût est calculé par cercle (marché) et pour l'ensemble des marchés (pas de total par région ni par zone du CWG). Il est donné par personne et pour un ménage de 5 personnes. La colonne Note indique, pour chaque cercle, les articles payés au prix de secours.
 - **Assez de prix ?**
   - un article compte dans un cercle à partir de **3 prix** ; en dessous, il prend le prix de la région, sinon de la zone du CWG, sinon du pays ;
   - le MEB d'un cercle n'est calculé que si **au moins 9 des 13 articles** de son panier ont 3 prix ; sinon la case reste vide (« données insuffisantes », en rouge) ;

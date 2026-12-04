@@ -1448,6 +1448,26 @@ tryCatch({
   sfm_coul <- setNames(vapply(sfm_ordre, function(k) { f <- MFS_CATEGORY_STYLES[[k]]$fill; if (is.null(f)) "#c2c2c2" else paste0("#", substr(f, 3, 8)) }, ""), sfm_ordre)
   sfm_txt <- setNames(ifelse(sfm_ordre %in% c(MFS_LVL_SEVERE, MFS_LVL_FULL), "#ffffff", "#0b0b0b"), sfm_ordre)
   carte_reg <- if (file.exists("ressources/MLI_regions_svg.csv")) read.csv("ressources/MLI_regions_svg.csv", encoding = "UTF-8", stringsAsFactors = FALSE) else NULL
+  # chefs-lieux des cercles (un point par cercle sur les cartes du MEB et du SFM)
+  points_cer <- if (file.exists("ressources/MLI_cercles_svg.csv")) read.csv("ressources/MLI_cercles_svg.csv", encoding = "UTF-8", stringsAsFactors = FALSE) else NULL
+  # SFM par cercle (valeurs non arrondies : la page arrondit a l'affichage, et le surlignage « sous la moitié du
+  # maximum » suit exactement la regle de classification)
+  codes_cer <- clean_data %>% distinct(admin1_label, admin2_label, admin2_code) %>% filter(!is.na(admin2_label)) %>% distinct(admin1_label, admin2_label, .keep_all = TRUE)
+  sfm_syn <- mfs_raw %>% ungroup() %>% left_join(codes_cer, by = c("admin1_label", "admin2_label")) %>%
+    transmute(admin2_code, region = admin1_label, cercle = admin2_label, acc = mfs_accessibility_pillar_score, dis = mfs_availability_pillar_score,
+              abo = mfs_affordability_pillar_score, res = mfs_resilience_pillar_score, inf = mfs_infrastructure_pillar_score, total = mfs_score, classe = functionality) %>%
+    as.data.frame()
+  sfm_nat_syn <- with(mfs_national_pillars, list(acc = mfs_accessibility_pillar_score, dis = mfs_availability_pillar_score, abo = mfs_affordability_pillar_score,
+                                                 res = mfs_resilience_pillar_score, inf = mfs_infrastructure_pillar_score, total = mfs_score, classe = nat_functionality))
+  # libelle d'un article (racine du nom de variable) : fichier de parametres, sinon libelle de la question de disponibilite
+  lib_article_syn <- function(stem) {
+    l <- unname(art_lbl[stem]); manq <- is.na(l)
+    if (any(manq)) { q <- kobo_survey$`label::french`[match(paste0(stem[manq], "_availability_market_item"), kobo_survey$name)]
+                     l[manq] <- ifelse(is.na(q), stem[manq], sub("^Q[0-9.]+\\s*", "", q)) }
+    l
+  }
+  fonct_syn <- tryCatch(syn_indicateurs_fonct(clean_mfs, kobo_survey, kobo_choices, lib_article_syn),
+                        error = function(e) { avertir("Synthèse : indicateurs de fonctionnalité non calculés (", conditionMessage(e), ")."); NULL })
   dates_col <- suppressWarnings(as.Date(clean_data$date))
   d_syn <- list(
     periode = paste(MOIS_AFFICHE, ANNEE), fichier = basename(out_path), taille = meb_params$taille_menage, eur = EUR_XRATE, usd = USD_XRATE,
@@ -1458,21 +1478,23 @@ tryCatch({
     n_meb_ok = sum(!is.na(meb_res$cercles$meb_food_personne)), n_meb_prudence = sum(meb_res$cercles$statut == "prudence"),
     n_meb_insuff = sum(meb_res$cercles$statut %in% c("insuffisant", "non_calcule")),
     min_articles = meb_params$min_articles, min_prix = meb_params$min_prix, objectif_prix = meb_params$objectif_prix,
-    regions = meb_res$regions %>% transmute(admin1_code, region = admin1_label, zone = zone_cwg, n_cercles = n_unites, cout = meb_food_personne, etat = unname(etat_fr[statut])),
-    carte = carte_reg,
+    cercles = meb_res$cercles %>% transmute(admin2_code, region = admin1_label, cercle = admin2_label, cout = meb_food_personne, etat = unname(etat_fr[statut])) %>% as.data.frame(),
+    carte = carte_reg, points = points_cer,
     evo = if (isTRUE(evo_prix_done)) setNames(evo_prix_nat, c("article", "unite", "prec", "cur", "evolution")) else NULL,
     lab_prev = if (isTRUE(evo_prix_done)) lab_prev else NA,
     surveiller = surveiller,
-    sfm_cercles = score_fonctionnalite[[classif_col_name]], sfm_nat = nat_functionality, sfm_couleurs = sfm_coul, sfm_texte = sfm_txt,
-    piliers = tibble(Pilier = c("Accessibilité", "Disponibilité", "Abordabilité", "Résilience des circuits d'approvisionnement", "Infrastructures", "Score total"),
-                     `Médiane des cercles` = syn_n(unlist(mfs_national_pillars[1, c("mfs_accessibility_pillar_score", "mfs_availability_pillar_score", "mfs_affordability_pillar_score",
-                                                                                   "mfs_resilience_pillar_score", "mfs_infrastructure_pillar_score", "mfs_score")]), 1),
-                     Maximum = c("25", "30", "15", "20", "10", "100")),
+    sfm = sfm_syn, sfm_nat = nat_functionality, sfm_nat_score = nat_score, sfm_nat_dims = sfm_nat_syn, sfm_couleurs = sfm_coul, sfm_texte = sfm_txt,
+    sfm_niveaux = list(grave = MFS_LVL_SEVERE, mauvaise = MFS_LVL_POOR),
+    fonct = fonct_syn,
     nettoyage = c(paste0(syn_n(n_supp), " entretiens supprimés", if (!is.na(n_refus)) paste0(", dont ", n_refus, " sans consentement") else ""),
                   paste0(syn_n(n_equipe), " valeurs corrigées ou vidées par l'équipe de suivi (classeur « suivi à vérifier » et journaux manuels)"),
                   paste0(syn_n(n_auto), " réponses « ne sait pas » (-999) ou sans contenu (RAS…) vidées automatiquement"),
                   paste0(syn_n(n_recalc), " prix ramenés à l'unité standard recalculés après la correction d'un prix ou d'une unité"),
                   paste0(syn_n(n_autre), " réponses « autre » reclassées, réécrites ou supprimées")))
+  # maintenance : avec la variable d'environnement MLI_SYNTHESE_RDS (chemin d'un fichier .rds), les donnees de la page
+  # sont sauvegardees pour retravailler sa mise en page sans relancer l'analyse :
+  # source("scripts/synthese.R"); writeLines(build_synthese_html(readRDS(<fichier>)), "page.html", useBytes = TRUE)
+  if (nzchar(Sys.getenv("MLI_SYNTHESE_RDS"))) saveRDS(d_syn, Sys.getenv("MLI_SYNTHESE_RDS"))
   writeLines(build_synthese_html(d_syn), synthese_path, useBytes = TRUE)
   cat("--> Page de synthese exportee :", synthese_path, "\n")
 }, error = function(e) avertir("Page de synthèse non produite (le classeur d'analyse est complet) : ", conditionMessage(e)))

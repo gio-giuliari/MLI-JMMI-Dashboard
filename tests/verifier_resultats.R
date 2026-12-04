@@ -3,7 +3,7 @@
 ################################################################################
 # Recalcule, depuis clean_data et ressources/MLI_parametres_meb.xlsx, d'apres la methode documentee
 # (docs/TECHNICAL_REFERENCE.md, docs/Methodologie_MFS.md, page de methodologie) et SANS les fonctions de calcul du pipeline :
-#   1. le MEB alimentaire (cercles, regions, national, articles en prix de secours de la colonne Note, meb_analysis) ;
+#   1. le MEB alimentaire (cercles, national, articles en prix de secours de la colonne Note, meb_analysis avec les regions) ;
 #   2. les prix medians des cercles (« Prix médian par article ») ;
 #   3. le SFM (5 piliers, total, classification ; compare a calculate_mfs() puis aux feuilles arrondies) ;
 #   4. la feuille « Analyse » (chaque proportion, chaque effectif, chaque mediane de prix).
@@ -93,17 +93,17 @@ chk("Note : chaque article en prix de secours (moins de 3 prix dans le cercle) c
 reg <- cer %>% distinct(admin1_code, admin1_label)
 mr <- reg %>% rowwise() %>% mutate(cout = { zn <- zon$zone_cwg[zon$admin1 == admin1_code]; v <- panier(admin1_code); s <- secours(admin1_code, zn); names(s)[1] <- "local"
   evaluer(v, resoudre(v, s), "local")$cout }) %>% ungroup()
-jr <- inner_join(mr, meb %>% filter(Niveau == "Région") %>% transmute(admin1_label = `Région`, s = num(`Coût par personne (XOF)`)), by = "admin1_label")
-chk("regions : panier regional (mediane des cercles avec au moins 3 prix, meme regle de suffisance)", nrow(jr) == nrow(reg) && egal(jr$cout, jr$s),
-    paste0(sum(is.na(jr$cout)), " region(s) non calculee(s)"))
-chk("niveaux : cercles, regions et national seulement (pas de niveau zone du CWG, comme la RCA)", all(meb$Niveau[!is.na(meb$Niveau)] %in% c("Cercle", "Région", "National")))
+# (panier regional : plus affiche dans « Coût médian du MEB alimentaire » depuis le 05/12/2026 ; verifie ci-dessous dans
+# meb_analysis, niveau admin1)
+chk("niveaux : cercles et national seulement (ni region, ni zone du CWG)", setequal(unique(meb$Niveau[!is.na(meb$Niveau)]), c("Cercle", "National")))
 chk("parametres : une seule cereale et un seul tubercule par zone", all(zon %>% group_by(zone_cwg) %>% summarise(k = n_distinct(cereale) + n_distinct(tubercule)) %>% pull(k) == 2))
 snat <- num(meb$`Coût par personne (XOF)`[meb$Niveau %in% "National"])
 chk("national = mediane des cercles calcules", abs(median(cout$cout, na.rm = TRUE) - snat) < 1e-6, paste(round(snat), "XOF par personne,", sum(!is.na(cout$cout)), "cercles"))
 ma <- lire(AN, "meb_analysis")
 m2 <- ma %>% filter(admin_level_aggregation == "admin2") %>% transmute(admin2_label, admin1_label, v = num(meb_food_local_currency))
 m1 <- ma %>% filter(admin_level_aggregation == "admin1") %>% transmute(admin1_label, v = num(meb_food_local_currency))
-chk("meb_analysis : cercles, regions et national (menage, arrondi a l'unite)",
+chk(paste0("meb_analysis : cercles, regions (panier regional recalcule : mediane des cercles avec au moins 3 prix, meme regle de suffisance ; ",
+           sum(is.na(mr$cout)), " region(s) non calculee(s)) et national (menage, arrondi a l'unite)"),
     inner_join(m2, cout, by = G) %>% with(egal(v, round(5 * cout), 0.5)) && nrow(m2) == nrow(cer) &&
     inner_join(m1, mr, by = "admin1_label") %>% with(egal(v, round(5 * cout), 0.5)) &&
     num(ma$meb_food_local_currency[ma$admin_level_aggregation == "admin0"]) == round(5 * snat))

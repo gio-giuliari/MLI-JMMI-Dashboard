@@ -5,7 +5,7 @@
 It covers the whole monthly cycle:
 - daily monitoring during collection;
 - two-pass data cleaning;
-- the monthly analysis: median prices, the **food MEB** (basket set by CWG zone, costed per cercle and region), the Market Functionality Score and a descriptive analysis of the whole questionnaire by cercle.
+- the monthly analysis: median prices, the **food MEB** (basket set by CWG zone, costed per cercle and for all markets), the Market Functionality Score and a descriptive analysis of the whole questionnaire by cercle.
 
 It also produces a one-page summary of the month.
 
@@ -27,7 +27,7 @@ Adapted from the REACH Central African Republic JMMI dashboard (same interface a
 A separate button downloads the full methodology as an HTML page, generated from the same parameters as the calculation.
 
 ### Highlights
-- **Food MEB.** The basket follows the CWG's 9 zones (the reference cereal and tuber change by zone) and is costed per cercle, per region and for all markets, as in the CAR dashboard (no zone-level totals). It is given per person and per household of 5, in XOF, EUR and USD.
+- **Food MEB.** The basket follows the CWG's 9 zones (the reference cereal and tuber change by zone) and is costed per cercle (market) and for all markets (no region or zone totals). It is given per person and per household of 5, in XOF, EUR and USD.
 - **Data sufficiency rules** taken from the CAR dashboard:
   - an item counts in a cercle from **3 prices**, with a fallback price below that (region → CWG zone → national);
   - a cercle's MEB is calculated only if **at least 9 of its 13 items** have 3 prices;
@@ -39,12 +39,12 @@ A separate button downloads the full methodology as an HTML page, generated from
   - manual correction and deletion journals.
 - **Exact price recalculation.** Pass 2 re-runs the Kobo tool's own formulas (a vectorised XPath evaluator) after every correction, then adds EUR/USD columns using the HQ naming.
 - **Market Functionality Score** (REACH method, IMPACT guidance v4), by cercle, with a provisional classification.
-- **Monthly summary page:** key figures, a region map of the food MEB on a colour-intensity scale, the biggest price changes (when last month's analysis is uploaded) and cercles to watch; standalone HTML, no extra package.
+- **Monthly summary page**, with the figures of the REACH factsheet: key figures, a cercle map of the food MEB on a colour-intensity scale, the biggest price changes (when last month's analysis is uploaded), cercles to watch, and **market functionality**: score by cercle and dimension with a map, access barriers, availability, stock alerts, supply difficulties, customers and vendors. Standalone HTML, no extra package.
 - **Self-contained workbooks.** The READ_ME gives the context, objectives, research questions, methods and limits (from the ToR and the DAP). Price and MEB evolution tabs appear only when last month's analysis is uploaded.
-- **Guardrails:** wrong files, edited exports, absurd exchange rates or a half-filled review workbook stop the run with a plain-French message saying what to do. Softer issues appear as warnings in the app and in the workbook's READ_ME.
+- **Guardrails:** wrong files, edited exports, absurd exchange rates or a half-filled review workbook stop the run with a plain-French message saying what to do. Softer issues appear as warnings in the app and the run log.
 
 <p align="center">
-  <img src="docs/img/synthese_mensuelle.png" alt="Monthly summary page: key figures, food MEB by CWG zone, region map" width="640">
+  <img src="docs/img/synthese_mensuelle.png" alt="Monthly summary page: key figures and the cercle map of the food MEB" width="640">
 </p>
 
 <p align="center"><em>Monthly summary page (simulated data). Below: the daily "gaps to fill" sheet, one row per assessed cercle.</em></p>
@@ -112,6 +112,7 @@ Run times on a laptop with 1,000 interviews:
 │   ├── MLI_parametres_meb.xlsx   items and price bounds, CWG zones, the 40 assessed cercles, food basket, thresholds, change log
 │   ├── check_list_mli.xlsx       logical checks
 │   ├── MLI_regions_svg.csv       simplified region boundaries for the map
+│   ├── MLI_cercles_svg.csv       cercle chefs-lieux for the maps
 │   └── Checklist-Template_…xlsx  REACH minimum standards checklist
 ├── sample_input/            simulated Kobo export (with planted errors) + Kobo tool
 ├── sample_output/           what each step produces from the samples

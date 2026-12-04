@@ -640,9 +640,11 @@ run_analyse_pipeline <- function(clean_data_path,
   # feuille "CHECKLIST_Data_Cleaning" deja auto-remplie issue du nettoyage) - demande utilisateur.
   file.copy(file.path(PIPELINE_ROOT, "ressources", CHECKLIST_TEMPLATE_NAME),
             file.path(tmp, "ressources", CHECKLIST_TEMPLATE_NAME), overwrite = TRUE)
-  # Mali : contours simplifies des regions pour la carte de la page de synthese (facultatif : sans ce fichier, pas de carte)
-  if (file.exists(file.path(PIPELINE_ROOT, "ressources", "MLI_regions_svg.csv")))
-    file.copy(file.path(PIPELINE_ROOT, "ressources", "MLI_regions_svg.csv"), file.path(tmp, "ressources", "MLI_regions_svg.csv"), overwrite = TRUE)
+  # Mali : contours simplifies des regions et chefs-lieux des cercles pour les cartes de la page de synthese
+  # (facultatifs : sans ces fichiers, pas de carte)
+  for (f_carte in c("MLI_regions_svg.csv", "MLI_cercles_svg.csv"))
+    if (file.exists(file.path(PIPELINE_ROOT, "ressources", f_carte)))
+      file.copy(file.path(PIPELINE_ROOT, "ressources", f_carte), file.path(tmp, "ressources", f_carte), overwrite = TRUE)
 
   required_resources <- c(
     file.path(tmp, "scripts", "meb_mli.R"),

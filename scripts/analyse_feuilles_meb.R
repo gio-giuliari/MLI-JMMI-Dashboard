@@ -2,12 +2,14 @@
 # ICSM MALI - FEUILLES DU PANIER ALIMENTAIRE DU MEB (sourcees par 3_analyse_mensuelle.R)
 ################################################################################
 # Remplace les feuilles PMAS de la RCA (un panier national unique, coute par commune) :
-#   "Coût médian du MEB alimentaire"  : cercles, regions, national (comme la RCA : pas de niveau « zone du CWG ») ;
-#                                        XOF / EUR / USD ; par personne et pour un menage de 5 ; regles sous le tableau
+#   "Coût médian du MEB alimentaire"  : cercles (marches) et ensemble des marches - pas de niveau « région » ni
+#                                        « zone du CWG » ; XOF / EUR / USD ; par personne et pour un menage de 5 ;
+#                                        regles sous le tableau
 #   "MEB alimentaire par groupe"      : memes lignes, cout par groupe d'aliments (XOF par personne)
 #   "Evolution du MEB alimentaire"    : SEULEMENT si le classeur d'analyse du mois precedent est importe et accepte
-# Le panier reste defini par zone du CWG (cereale et tubercule de reference) et la zone sert encore de prix de secours ;
-# seuls les couts agreges par zone ne sont plus affiches (demande utilisateur, 04/12/2026).
+# Le panier reste defini par zone du CWG (cereale et tubercule de reference) et la region puis la zone servent encore de
+# prix de secours ; seuls les couts agreges par zone (04/12/2026) puis par region (05/12/2026) ne sont plus affiches
+# (demandes utilisateur). meb_res$regions reste calcule pour la feuille « meb_analysis » (format standard REACH).
 # Calcul : scripts/meb_mli.R ; parametres : ressources/MLI_parametres_meb.xlsx.
 # Objets attendus de 3_analyse_mensuelle.R : clean_data, wb_final, ANNEE, MOIS, EUR_XRATE, USD_XRATE,
 # PREVIOUS_INPUT_PATH, PREVIOUS_MOIS.
@@ -80,10 +82,11 @@ meb_rows <- function(df, niveau) {
   out
 }
 COL_ART_LOC <- paste0("Articles avec au moins ", meb_params$min_prix, " prix")
-meb_statuts <- c(meb_res$cercles$statut, meb_res$regions$statut)   # meme ordre que les lignes du corps
+meb_statuts <- meb_res$cercles$statut   # meme ordre que les lignes du corps
 nat_df <- meb_rows(meb_res$national, "National"); nat_df$`Région` <- LIBELLE_ENSEMBLE
-meb_blocks <- list(meb_rows(meb_res$cercles, "Cercle"), meb_rows(meb_res$regions, "Région"), nat_df)
-names(meb_blocks) <- c("CERCLES (marchés évalués)", "RÉGIONS (médiane des médianes des cercles)", "NATIONAL")
+# pas de bloc « RÉGIONS » (demande utilisateur, 05/12/2026) : cercles puis ensemble des marches
+meb_blocks <- list(meb_rows(meb_res$cercles, "Cercle"), nat_df)
+names(meb_blocks) <- c("CERCLES (marchés évalués)", "NATIONAL")
 NC_MEB <- ncol(nat_df)
 meb_table_all <- bind_rows(meb_blocks)   # reutilise par "meb_analysis" et "Evolution"
 
@@ -161,7 +164,7 @@ MEB_EXPLANATION <- c(
   paste0("4. Article avec moins de ", meb_params$min_prix, " prix dans un cercle : prix de secours, dans cet ordre : médiane des médianes des cercles de la région où l'article est mesuré localement, puis de la zone du CWG, puis de l'ensemble des marchés. Les articles concernés et la source de leur prix sont indiqués dans la colonne Note."),
   paste0("5. Suffisance des données : le MEB alimentaire d'un cercle n'est calculé que si au moins ", meb_params$min_articles, " des ", n_art_panier, " articles de son panier y sont mesurés localement ; sinon le coût reste vide (« données insuffisantes », en rouge dans la colonne « ", COL_ART_LOC, " »). Avec ",
          meb_params$min_articles, " ou ", meb_params$max_prudence, " articles mesurés localement, ou plus de ", round(100 * meb_params$seuil_emprunt), " % de la valeur en prix de secours : « à interpréter avec prudence » (en ambre)."),
-  paste0("6. Coût du panier d'un cercle = somme (quantité × prix) pour une personne et par mois ; ménage = coût par personne × ", TAILLE, " (taille de référence). Régions : même panier, avec la médiane des médianes des cercles de la région où l'article est mesuré localement, et la même règle de suffisance. National : médiane des coûts des cercles calculés, car les paniers diffèrent d'une zone à l'autre."),
+  paste0("6. Coût du panier d'un cercle = somme (quantité × prix) pour une personne et par mois ; ménage = coût par personne × ", TAILLE, " (taille de référence). National (ensemble des marchés) : médiane des coûts des cercles calculés, car les paniers diffèrent d'une zone à l'autre."),
   paste0("7. Conversion : coûts en euros et en dollars US aux taux du nettoyage (", fmt_nombre(EUR_XRATE), " XOF pour 1 EUR ; ", fmt_nombre(USD_XRATE), " XOF pour 1 USD)."),
   "8. Panier non alimentaire : pas encore calculé. Les prix des articles non alimentaires sont dans « Prix médian par article »."
 )
@@ -191,7 +194,7 @@ grp_table <- function(df, niveau) {
   out
 }
 grp_nat <- grp_table(meb_res$national, "National"); grp_nat$`Région` <- LIBELLE_ENSEMBLE
-grp_all <- bind_rows(grp_table(meb_res$cercles, "Cercle"), grp_table(meb_res$regions, "Région"), grp_nat)
+grp_all <- bind_rows(grp_table(meb_res$cercles, "Cercle"), grp_nat)   # pas de lignes « Région » (05/12/2026)
 wb_final <- wb_add_worksheet(wb_final, GRP_SHEET)
 wb_final <- wb_add_data(wb_final, GRP_SHEET, grp_all, start_row = 1, na = "")
 wb_final <- style_header(wb_final, GRP_SHEET, ncol(grp_all), height = 44)
