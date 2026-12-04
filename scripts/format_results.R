@@ -105,7 +105,11 @@ format_analysis_results <- function(
     label_col     = "label",
     accent_colour = "#D2CBB8",
     header_bg     = "#EE5958",  # meme rouge que la ligne d'en-tete de l'onglet "Score de Fonctionnalité" (voir wb_add_fill(..., "A1:M1", color = "FFEE5958") dans 3_analyse_mensuelle.R)
-    sheet_name    = "Résultats"
+    sheet_name    = "Résultats",
+    # Mali : ordre des colonnes de groupe (valeurs de group_var_value ; les autres suivent par ordre alphabetique) et
+    # en-tetes affiches (vecteur nomme valeur -> en-tete, retour a la ligne « \n » permis). NULL = comportement d'origine.
+    group_order   = NULL,
+    group_labels  = NULL
 ) {
 
   # ── 0. Validate label_col ─────────────────────────────────────────────────
@@ -135,6 +139,7 @@ format_analysis_results <- function(
 
   is_stratified <- nrow(grouped) > 0
   grp_values    <- if (is_stratified) sort(unique(as.character(grouped$group_var_value))) else character(0)
+  if (is_stratified && !is.null(group_order)) grp_values <- c(intersect(group_order, grp_values), setdiff(grp_values, group_order))
   has_total     <- nrow(ungrouped) > 0
 
   ref_tbl <- if (has_total) {
@@ -173,6 +178,7 @@ format_analysis_results <- function(
     }
     tools::toTitleCase(gsub("_", " ", gv))
   }, character(1))
+  if (!is.null(group_labels)) { k <- grp_values %in% names(group_labels); grp_labels[k] <- unname(group_labels[grp_values[k]]) }
 
   section_map <- .build_section_map(survey, label_col = label_col) %>%
     .reassign_outside_group_sections(survey$name)
@@ -412,8 +418,12 @@ format_analysis_results <- function(
   writeData(wb, sheet_name, as.data.frame(t(col_hdrs)), startRow = 1, startCol = 1,
             colNames = FALSE)
   addStyle(wb, sheet_name, st_col_hdr, rows = 1, cols = all_cols, gridExpand = TRUE)
-  setRowHeights(wb, sheet_name, 1, 22)
-  freezePane(wb, sheet_name, firstActiveRow = 2)
+  # en-tetes sur plusieurs lignes (« Cercle (Région) ») : retour a la ligne et hauteur adaptee
+  n_lignes_hdr <- max(1, vapply(strsplit(grp_labels, "\n", fixed = TRUE), function(s) sum(pmax(1, ceiling(nchar(s) / 10))), numeric(1)))   # ~10 caracteres par ligne (coupure aux mots, colonne de 13)
+  if (n_lignes_hdr > 1) addStyle(wb, sheet_name, createStyle(wrapText = TRUE), rows = 1, cols = COL_GRPS, gridExpand = TRUE, stack = TRUE)
+  setRowHeights(wb, sheet_name, 1, if (n_lignes_hdr > 1) 15 * n_lignes_hdr + 6 else 22)
+  # Mali : avec une colonne par cercle (40 colonnes), l'indicateur et le total restent visibles au defilement horizontal
+  if (is_stratified && !is.na(COL_TOTAL)) freezePane(wb, sheet_name, firstActiveRow = 2, firstActiveCol = COL_TOTAL + 1L) else freezePane(wb, sheet_name, firstActiveRow = 2)
 
   # ── 8. Write rows — batched by type ───────────────────────────────────────
   n_rows      <- length(rows)
@@ -555,7 +565,7 @@ format_analysis_results <- function(
   setColWidths(wb, sheet_name, COL_VAR,   18)
   if (!is.na(COL_N))     setColWidths(wb, sheet_name, COL_N,     7)
   if (!is.na(COL_TOTAL)) setColWidths(wb, sheet_name, COL_TOTAL, 10)
-  if (length(COL_GRPS) > 0) setColWidths(wb, sheet_name, COL_GRPS, 10)
+  if (length(COL_GRPS) > 0) setColWidths(wb, sheet_name, COL_GRPS, if (n_lignes_hdr > 1) 13 else 10)
 
 
   # ── 10. Print layout ──────────────────────────────────────────────────────

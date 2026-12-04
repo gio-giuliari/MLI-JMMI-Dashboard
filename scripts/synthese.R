@@ -2,12 +2,13 @@
 # ICSM MALI - PAGE DE SYNTHESE MENSUELLE (HTML autonome, sourcee par 3_analyse_mensuelle.R)
 ################################################################################
 # build_synthese_html(d) : une page en francais, a partager en interne, avec les chiffres cles du mois :
-#   chiffres cles (MEB alimentaire national, couverture, cercles calcules), MEB par zone du CWG (barres), carte des
-#   regions (cout par rapport au national), evolution des prix (si le mois precedent a ete importe), cercles a
-#   surveiller, fonctionnalite des marches (provisoire), nettoyage des donnees.
+#   chiffres cles (MEB alimentaire national, couverture, cercles calcules), carte des regions (cout du MEB sur une
+#   echelle d'intensite) avec son tableau, evolution des prix (si le mois precedent a ete importe), cercles a
+#   surveiller, fonctionnalite des marches (provisoire), nettoyage des donnees. Pas de niveau « zone du CWG » (retire
+#   du classeur d'analyse le 04/12/2026).
 # Graphiques en SVG integre (aucune bibliotheque a l'execution) ; carte : ressources/MLI_regions_svg.csv (construit par
-# 06.scripts/MLI_dashboard_carte_regions.R). Couleurs : bleu unique pour les montants ; carte en trois classes
-# divergentes (bleu, gris, rouge) ; classes du SFM avec les memes couleurs que la feuille « Score de Fonctionnalité ».
+# 06.scripts/MLI_dashboard_carte_regions.R). Couleurs : rampe bleue sequentielle pour la carte (clair = moins cher) ;
+# rouge / bleu pour les hausses / baisses de prix ; classes du SFM avec les couleurs de la feuille « Score de Fonctionnalité ».
 # Chaque barre / region / bloc a une infobulle (survol) et chaque graphique a son tableau.
 ################################################################################
 
@@ -33,64 +34,76 @@ syn_barre_g <- function(x0, y, w, h, coul, titre) {
           x0, y, -(w - r), r, r, -r, r, h - 2 * r, r, r, r, r, w - r, coul, syn_esc(titre))
 }
 
-# MEB par zone du CWG : barres horizontales (une serie : pas de legende), valeur au bout, ligne de reference nationale
-syn_graph_zones <- function(z, nat) {
-  z <- z[order(-ifelse(is.na(z$cout), -Inf, z$cout)), ]
-  W <- 680; g <- 150; dr <- 110; hb <- 20; pas <- 32; H <- 30 + pas * nrow(z) + 10
-  vmax <- max(c(z$cout, nat), na.rm = TRUE) * 1.05; sc <- function(v) (W - g - dr) * v / vmax
-  s <- sprintf("<svg viewBox='0 0 %d %d' class='graph' role='img' aria-label='Coût du panier alimentaire du MEB par zone du CWG'>", W, H)
-  # ligne de reference nationale dessinee AVANT les barres et les valeurs (qui passent par-dessus)
-  if (!is.na(nat)) {
-    xn <- g + sc(nat)
-    s <- paste0(s, sprintf("<line x1='%.1f' x2='%.1f' y1='22' y2='%d' stroke='%s' stroke-width='1'/>", xn, xn, H - 8, SYN_COUL$encre2),
-                sprintf("<text x='%.1f' y='14' class='val2' text-anchor='middle'>Ensemble des marchés : %s</text>", xn, syn_n(nat)))
-  }
-  for (i in seq_len(nrow(z))) {
-    y <- 30 + (i - 1) * pas
-    s <- paste0(s, sprintf("<text x='%d' y='%.1f' class='lab' text-anchor='end'>%s</text>", g - 10, y + hb / 2 + 4, syn_esc(z$zone[i])))
-    if (is.na(z$cout[i])) {
-      s <- paste0(s, sprintf("<text x='%d' y='%.1f' class='val2'>non calculé (données insuffisantes)</text>", g + 4, y + hb / 2 + 4))
-    } else {
-      w <- sc(z$cout[i])
-      s <- paste0(s, syn_barre(g, y, w, hb, SYN_COUL$serie, paste0(z$zone[i], " : ", syn_n(z$cout[i]), " XOF par personne et par mois (", z$cereale[i], ")")),
-                  sprintf("<text x='%.1f' y='%.1f' class='val'>%s</text>", g + w + 6, y + hb / 2 + 4, syn_n(z$cout[i])))
-    }
-  }
-  s <- paste0(s, sprintf("<line x1='%d' x2='%d' y1='22' y2='%d' stroke='%s' stroke-width='1'/>", g, g, H - 8, SYN_COUL$axe))
-  paste0(s, "</svg>")
-}
+# Carte des regions : cout du panier alimentaire du MEB par personne sur une ECHELLE D'INTENSITE (demande utilisateur,
+# 04/12/2026) - une seule teinte, du bleu clair (moins cher) au bleu fonce (plus cher), en 5 classes (quintiles des
+# regions calculees, bornes arrondies). Hachures : region evaluee sans MEB calcule ; blanc a contour gris : region sans
+# cercle evalue. Legende = barre de couleurs graduee avec les bornes en XOF et un repere pour l'ensemble des marches.
+# Rampe sequentielle bleue de la reference dataviz (pas 100, 250, 400, 550, 700) : pas de nuance proche du gris des
+# regions non evaluees ni des hachures.
+SYN_RAMPE <- c("#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e")
+SYN_SANS <- "#ffffff"   # region sans cercle evalue : blanche a contour gris (bien distincte du bleu le plus clair)
 
-# carte des regions : cout par personne compare au national (moins de -10 % / +-10 % / plus de +10 %)
+syn_bornes <- function(v, n = length(SYN_RAMPE)) {
+  v <- v[!is.na(v)]
+  if (length(v) < 2 || diff(range(v)) == 0) return(numeric(0))
+  unite <- 10^max(0, floor(log10(stats::median(v))) - 1)                     # ex. 50 000 -> arrondi au millier
+  b <- unique(round(stats::quantile(v, probs = seq_len(n - 1) / n, names = FALSE) / unite) * unite)
+  b[b > min(v) & b <= max(v)]
+}
+syn_classe <- function(x, b) ifelse(is.na(x), NA_integer_, findInterval(x, b) + 1L)
+
 syn_carte <- function(carte, reg, nat) {
   if (is.null(carte) || !nrow(carte)) return("")
   vb <- carte$viewbox[1]
-  classes <- list(bas = list(c = SYN_COUL$baisse, l = "Moins cher que l'ensemble (plus de 10 % en dessous)"),
-                  moyen = list(c = SYN_COUL$neutre, l = "Proche de l'ensemble (± 10 %)"),
-                  haut = list(c = SYN_COUL$hausse, l = "Plus cher que l'ensemble (plus de 10 % au-dessus)"),
-                  nc = list(c = "url(#hachures)", l = "Évaluée, MEB non calculé (données insuffisantes)"),
-                  ne = list(c = "#ffffff", l = "Région sans cercle évalué"))
-  s <- paste0("<svg viewBox='", vb, "' class='carte' role='img' aria-label='Coût du panier alimentaire par région'>",
+  b <- syn_bornes(reg$cout); rampe <- SYN_RAMPE[if (length(b) + 1 < length(SYN_RAMPE)) round(seq(1, length(SYN_RAMPE), length.out = length(b) + 1)) else seq_along(SYN_RAMPE)]
+  s <- paste0("<svg viewBox='", vb, "' class='carte' role='img' aria-label='Coût du panier alimentaire du MEB par région (échelle de couleur)'>",
               "<defs><pattern id='hachures' width='6' height='6' patternUnits='userSpaceOnUse' patternTransform='rotate(45)'>",
               "<rect width='6' height='6' fill='#ffffff'/><line x1='0' y1='0' x2='0' y2='6' stroke='#9c9c9c' stroke-width='1.5'/></pattern></defs>")
   lab <- ""
   for (k in seq_len(nrow(carte))) {
     r <- reg[match(carte$admin1[k], reg$admin1_code), ]
-    cl <- if (!nrow(r) || is.na(r$admin1_code)) "ne" else if (is.na(r$cout)) "nc" else { e <- r$cout / nat - 1; if (e < -0.10) "bas" else if (e > 0.10) "haut" else "moyen" }
-    titre <- if (cl == "ne") paste0(carte$nom[k], " : pas de cercle évalué") else if (cl == "nc") paste0(r$region, " : MEB non calculé (données insuffisantes)") else
-      paste0(r$region, " : ", syn_n(r$cout), " XOF par personne et par mois (", syn_pct(r$cout / nat - 1), " par rapport à l'ensemble des marchés)")
-    s <- paste0(s, sprintf("<path d='%s' fill='%s' stroke='#ffffff' stroke-width='1.5' stroke-linejoin='round'><title>%s</title></path>", carte$chemin[k], classes[[cl]]$c, syn_esc(titre)))
-    # district de Bamako : trop petit a cette echelle -> pastille de la couleur de sa classe, avec anneau blanc
+    etat <- if (!nrow(r) || is.na(r$admin1_code)) "ne" else if (is.na(r$cout)) "nc" else "ok"
+    fill <- switch(etat, ne = SYN_SANS, nc = "url(#hachures)", ok = rampe[syn_classe(r$cout, b)])
+    titre <- switch(etat, ne = paste0(carte$nom[k], " : pas de cercle évalué"), nc = paste0(r$region, " : MEB non calculé (données insuffisantes)"),
+                    ok = paste0(r$region, " : ", syn_n(r$cout), " XOF par personne et par mois (", syn_pct(r$cout / nat - 1), " par rapport à l'ensemble des marchés)"))
+    s <- paste0(s, sprintf("<path d='%s' fill='%s' stroke='%s' stroke-width='1.5' stroke-linejoin='round'><title>%s</title></path>", carte$chemin[k], fill,
+                           if (etat == "ne") "#bdbdbd" else "#ffffff", syn_esc(titre)))
+    # district de Bamako : trop petit a cette echelle -> pastille de sa couleur, avec anneau blanc
     if (carte$admin1[k] %in% "ML00") s <- paste0(s, sprintf("<circle cx='%.1f' cy='%.1f' r='9' fill='%s' stroke='#ffffff' stroke-width='2'><title>%s</title></circle>",
-                                                          carte$lx[k], carte$ly[k], classes[[cl]]$c, syn_esc(titre)))
-    if (cl != "ne") lab <- paste0(lab, sprintf("<text x='%.1f' y='%.1f' class='carte-lab' text-anchor='middle'>%s</text>", carte$lx[k],
-                                               carte$ly[k] + if (carte$admin1[k] %in% "ML00") 24 else 5, syn_esc(r$region)))
+                                                          carte$lx[k], carte$ly[k], fill, syn_esc(titre)))
+    if (etat != "ne") lab <- paste0(lab, sprintf("<text x='%.1f' y='%.1f' class='carte-lab' text-anchor='middle'>%s</text>", carte$lx[k],
+                                                 carte$ly[k] + if (carte$admin1[k] %in% "ML00") 24 else 5, syn_esc(r$region)))
   }
   s <- paste0(s, lab, "</svg>")
-  leg <- paste0("<div class='legende'>", paste0(vapply(names(classes), function(n) {
-    sw <- if (n == "nc") "<span class='sw hach'></span>" else sprintf("<span class='sw' style='background:%s'></span>", classes[[n]]$c)
-    paste0("<span class='leg'>", sw, syn_esc(classes[[n]]$l), "</span>")
-  }, ""), collapse = ""), "</div>")
-  paste0(s, leg)
+  paste0(s, syn_legende_intensite(b, rampe, reg$cout, nat))
+}
+
+# legende de la carte : barre de couleurs graduee (une case par classe), bornes en XOF sous les jonctions, repere de
+# l'ensemble des marches au-dessus, puis les deux cas sans couleur (hachures, gris)
+syn_legende_intensite <- function(b, rampe, v, nat) {
+  v <- v[!is.na(v)]
+  if (!length(v)) return("")
+  W <- 460; x0 <- 10; hb <- 14; y0 <- 26; nc <- length(rampe); wc <- (W - 2 * x0) / nc
+  s <- sprintf("<svg viewBox='0 0 %d 66' class='leg-int' role='img' aria-label='Échelle des coûts'>", W)
+  for (i in seq_len(nc)) {
+    s <- paste0(s, sprintf("<rect x='%.1f' y='%d' width='%.1f' height='%d' fill='%s'><title>%s</title></rect>", x0 + (i - 1) * wc + if (i > 1) 1 else 0, y0, wc - if (i > 1) 1 else 0, hb, rampe[i],
+                                 syn_esc(if (nc == 1) "toutes les régions" else if (i == 1) paste0("moins de ", syn_n(b[1]), " XOF") else if (i == nc) paste0(syn_n(b[nc - 1]), " XOF et plus") else paste0(syn_n(b[i - 1]), " à ", syn_n(b[i]), " XOF"))))
+  }
+  # bornes : minimum, jonctions, maximum des regions calculees
+  bords <- c(min(v), b, max(v))
+  for (i in seq_along(bords)) s <- paste0(s, sprintf("<text x='%.1f' y='%d' class='val2' text-anchor='%s'>%s</text>", x0 + (i - 1) * wc, y0 + hb + 15,
+                                                     if (i == 1) "start" else if (i == length(bords)) "end" else "middle", syn_n(bords[i])))
+  # repere de l'ensemble des marches : position dans sa classe, proportionnelle entre les bornes de la classe
+  if (!is.na(nat)) {
+    k <- syn_classe(nat, b); lo <- bords[k]; hi <- bords[k + 1]
+    xn <- x0 + (k - 1) * wc + if (is.finite(hi - lo) && hi > lo) wc * min(1, max(0, (nat - lo) / (hi - lo))) else wc / 2
+    s <- paste0(s, sprintf("<path d='M%.1f %d l-5 -7 h10 Z' fill='%s'/>", xn, y0 - 1, SYN_COUL$encre),
+                sprintf("<text x='%.1f' y='%d' class='val2' text-anchor='%s'>Ensemble des marchés : %s</text>", xn, y0 - 10,
+                        if (xn < W * 0.25) "start" else if (xn > W * 0.75) "end" else "middle", syn_n(nat)))
+  }
+  paste0(s, "</svg><div class='legende'><span class='leg'>XOF par personne et par mois, médiane des cercles de chaque région</span>",
+         "<span class='leg'><span class='sw hach'></span>Évaluée, MEB non calculé (données insuffisantes)</span>",
+         "<span class='leg'><span class='sw' style='background:", SYN_SANS, "'></span>Région sans cercle évalué</span></div>")
 }
 
 # evolution des prix : barres divergentes (hausses en rouge, baisses en bleu), les 5 plus fortes de chaque cote
@@ -160,6 +173,7 @@ h2{font-size:18px;margin:30px 0 8px;padding-top:6px;border-top:1px solid var(--l
 svg.graph{width:100%;height:auto;background:#fff;border:1px solid rgba(11,11,11,.10);border-radius:8px;padding:8px;}
 svg.segm{border:none;padding:0;background:none;}
 svg.carte{width:100%;height:auto;background:#fff;border:1px solid rgba(11,11,11,.10);border-radius:8px;}
+svg.leg-int{width:100%;max-width:460px;height:auto;display:block;margin-top:6px;}
 svg text{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;}
 .lab{font-size:12.5px;fill:#666666;} .val,.val2{paint-order:stroke;stroke:#ffffff;stroke-width:3px;} .val{font-size:12.5px;fill:#191919;font-weight:600;} .val2{font-size:12px;fill:#666666;}
 .carte-lab{font-size:13px;fill:#191919;paint-order:stroke;stroke:#ffffff;stroke-width:3.5px;pointer-events:none;}
@@ -190,10 +204,10 @@ build_synthese_html <- function(d) {
     tuile("Cercles avec un MEB calculé", paste0(d$n_meb_ok, "/", d$n_cercles), paste0(d$n_meb_prudence, " à interpréter avec prudence · ", d$n_meb_insuff, " données insuffisantes")),
     tuile("Fonctionnalité des marchés (provisoire)", syn_esc(d$sfm_nat), "classification de l'ensemble des marchés"),
     "</div>")
-  zones_tab <- d$zones %>% transmute(`Zone du CWG` = zone, `Céréale` = cereale, Tubercule = tubercule, `XOF par personne` = syn_n(cout),
-                                     `Écart à l'ensemble` = ifelse(is.na(cout), "–", syn_pct(cout / nat - 1)), `État` = etat)
-  reg_tab <- d$regions %>% arrange(region) %>% transmute(`Région` = region, `Zone du CWG` = zone, `Cercles` = n_cercles, `XOF par personne` = syn_n(cout),
-                                                         `Écart à l'ensemble` = ifelse(is.na(cout), "–", syn_pct(cout / nat - 1)), `État` = etat)
+  # tableau a cote de la carte : du plus cher au moins cher (classement lisible sans la carte), non calcules a la fin
+  reg_tab <- d$regions %>% arrange(is.na(cout), desc(cout), region) %>%
+    transmute(`Région` = region, `Cercles` = n_cercles, `XOF par personne` = syn_n(cout),
+              `Écart à l'ensemble` = ifelse(is.na(cout), "–", syn_pct(cout / nat - 1)), `État` = etat)
   s_evo <- if (!is.null(d$evo)) {
     paste0("<h2>Évolution des prix depuis ", syn_esc(d$lab_prev), "</h2>",
            "<p class='note'>Prix médian de l'ensemble des marchés : les cinq plus fortes hausses (rouge) et baisses (bleu). Toutes les évolutions, par cercle aussi, sont dans la feuille « Evolution des prix » du classeur d'analyse.</p>",
@@ -210,20 +224,16 @@ build_synthese_html <- function(d) {
     "<div class='sous'>", syn_n(d$n_entretiens), " entretiens avec des commerçants dans ", d$n_cercles, " cercles, du ", syn_esc(d$date_debut), " au ", syn_esc(d$date_fin), "</div></header>",
     "<div class='alerte'><b>Provisoire.</b> Les quantités du panier alimentaire du MEB sont en cours de validation par le CWG : ne pas publier ces coûts comme MEB avant validation. Résultats indicatifs (échantillonnage raisonné des marchés et des commerçants).</div>",
     "<h2>Chiffres clés</h2>", tuiles,
-    "<h2>Panier alimentaire du MEB par zone du CWG</h2>",
-    "<p class='note'>XOF par personne et par mois. Le panier change avec la zone du CWG (céréale et tubercule de référence) ; chaque zone est coûtée avec la médiane des prix de ses cercles. Ligne verticale : ensemble des marchés (médiane des coûts des cercles).</p>",
-    syn_graph_zones(d$zones, nat),
-    "<details><summary>Tableau : coût par zone du CWG</summary>", syn_table(zones_tab, num = c("XOF par personne", "Écart à l'ensemble")), "</details>",
-    "<h2>Coût du panier par région</h2>",
+    "<h2>Coût du panier alimentaire du MEB par région</h2>",
     "<div class='carte-bloc'><div>", syn_carte(d$carte, d$regions, nat), "</div><div>",
-    "<p class='note'>Chaque région évaluée est comparée à l'ensemble des marchés. Survolez une région pour voir son coût. Le panier d'une région est celui de sa zone du CWG.</p>",
+    "<p class='note'>XOF par personne et par mois. Plus le bleu est foncé, plus le panier est cher (cinq classes de régions, bornes sous la carte ; repère : ensemble des marchés). Survolez une région pour voir son coût. Le panier d'une région est celui de sa zone du CWG (céréale et tubercule de référence), coûté avec la médiane des prix de ses cercles.</p>",
     "<div class='defile'>", syn_table(reg_tab, num = c("Cercles", "XOF par personne", "Écart à l'ensemble")), "</div></div></div>",
     s_evo,
     "<h2>Cercles à surveiller</h2>",
     "<p class='note'>Cercles dont le MEB n'est pas calculé (moins de ", d$min_articles, " articles du panier avec au moins ", d$min_prix, " prix) ou est à interpréter avec prudence. À l'avenir, viser ", d$objectif_prix, " prix par article dans ces cercles (feuille « Manques_a_combler » du suivi quotidien).</p>",
     s_surv,
     "<h2>Fonctionnalité des marchés (classification provisoire)</h2>",
-    "<p class='note'>Score de fonctionnalité des marchés (méthode REACH), par cercle. Classification provisoire : les TdR prévoient de ne la publier qu'après deux cycles pilotes.</p>",
+    "<p class='note'>Score de fonctionnalité des marchés (méthode REACH), par cercle. Classification provisoire, publiée seulement après deux cycles pilotes.</p>",
     syn_barre_sfm(d$sfm_cercles, d$sfm_couleurs, d$sfm_texte),
     "<details><summary>Tableau : médiane des cercles pour chaque pilier</summary>", piliers, "</details>",
     "<h2>Nettoyage des données</h2><ul class='net'>", paste0("<li>", d$nettoyage, "</li>", collapse = ""), "</ul>",

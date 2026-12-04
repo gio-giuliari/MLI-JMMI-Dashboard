@@ -135,6 +135,8 @@ if ("finale" %in% etapes) {
   verifier(nrow(au) > 0 && all(ok_a), paste0("reponses autre appliquees (", paste(names(table(au$action)), table(au$action), collapse = ", "), ") : ", sum(ok_a), "/", nrow(au)))
   rm_ <- read_excel(FINALE, sheet = "READ_ME", col_names = FALSE, col_types = "text")
   verifier(any(grepl("EUR/XOF", rm_[[1]])) && any(grepl("USD/XOF", rm_[[1]])), "READ_ME : taux EUR/XOF et USD/XOF enregistres")
+  verifier(all(c("Contexte", "Objectifs spécifiques", "Questions de recherche", "Méthodologie de collecte", "Limites") %in% rm_[[1]]) &&
+           !any(grepl("^Avertissements|^Source des taux", rm_[[1]])), "READ_ME du jeu nettoye : contexte et methodologie (TdR, DAP) ; ni avertissements ni source des taux")
   verifier(!any(grepl("^_gps|device_id|shop_name|MLI_enumerator_id_so", names(cd))), "donnees personnelles retirees (GPS, appareil, boutique, enqueteur)")
 }
 
@@ -142,9 +144,21 @@ if ("analyse" %in% etapes) {
   if (!exists("FINALE")) FINALE <- tail(sort(list.files(OUT, pattern = paste0("^", PREFIXE_DATASET, ".*\\.xlsx$"), full.names = TRUE)), 1)
   r <- lancer("analyse mensuelle", run_analyse_pipeline(FINALE))
   AN <- attr(r, "dest"); sh <- excel_sheets(AN)
-  attendues <- c("Coût médian du MEB alimentaire", "MEB alimentaire par groupe", "Détail du MEB alimentaire", "Evolution du MEB alimentaire",
+  attendues <- c("Coût médian du MEB alimentaire", "MEB alimentaire par groupe",
                  "Prix médian par article", "Score de Fonctionnalité", "Analyse", "meb_composition", "meb_analysis", "mfs_analysis")
   verifier(all(attendues %in% sh), paste0("feuilles d'analyse presentes (", sum(attendues %in% sh), "/", length(attendues), ")"))
+  retirees <- c("Détail du MEB alimentaire", "prix_cercles", "Evolution du MEB alimentaire", "Evolution des prix")
+  verifier(!any(retirees %in% sh), "pas de feuilles Détail du MEB / prix_cercles ; pas d'Evolution (MEB, prix) sans mois precedent")
+  rm_an <- read_excel(AN, sheet = "READ_ME", col_names = FALSE, col_types = "text")
+  verifier(all(c("Contexte", "Objectif général", "Objectifs spécifiques", "Questions de recherche", "Méthodologie de collecte", "Nettoyage des données",
+                 "Méthodologie d'analyse", "Limites") %in% rm_an[[1]]) && !any(grepl("^Avertissements|^Source des taux", rm_an[[1]])) &&
+           !any(grepl("TdR|RCA|BCEAO|MSNA|fichier de param", unlist(rm_an))),
+           "READ_ME de l'analyse : contexte, objectifs, questions, methodologie, limites ; ni avertissements, ni source des taux, ni renvoi exterieur")
+  idx <- rm_an[[1]][(which(rm_an[[1]] %in% "Onglets")[1] + 1):nrow(rm_an)]
+  verifier(identical(sort(idx[!is.na(idx)]), sort(sh)), "READ_ME : index = toutes les feuilles du classeur")
+  an_sh <- read_excel(AN, sheet = "Analyse", n_max = 3)
+  verifier(ncol(an_sh) == 3 + 40 && any(names(an_sh) == "Ansongo\n(Gao)") && names(an_sh)[3] == "Total",
+           paste0("Analyse : colonne Total + une colonne par cercle (", ncol(an_sh) - 3, "), en-tetes « Cercle (Région) »"))
   meb <- read_excel(AN, sheet = "Coût médian du MEB alimentaire", col_types = "text")
   ce <- meb[meb$Niveau %in% "Cercle", ]; num <- function(x) suppressWarnings(as.numeric(x))
   cout <- num(ce$`Coût par personne (XOF)`); art <- ce[[grep("^Articles avec au moins", names(ce))]]; n_loc <- num(sub("/.*$", "", art))
@@ -159,52 +173,65 @@ if ("analyse" %in% etapes) {
   verifier(isTRUE(abs(num(nat$`Coût par personne (XOF)`) - median(cout, na.rm = TRUE)) < 1e-6), "national = mediane des cercles calcules")
   verifier(all(ce$`Céréale`[ce$`Région` %in% c("Sikasso", "Bougouni")] == "Maïs (variété la moins chère)") && all(ce$Tubercule[ce$`Région` %in% c("Sikasso", "Bougouni")] == "Pommes de terre"), "zone Sikasso : maïs + pommes de terre")
   verifier(all(ce$`Céréale`[ce$`Région` == "Bamako"] == "Riz (variété la moins chère)") && all(ce$`Céréale`[ce$`Région` == "Kayes"] == "Petit mil"), "Bamako : riz ; Kayes : petit mil")
-  verifier(nrow(meb[meb$Niveau %in% "Zone du CWG", ]) == 9 && nrow(meb[meb$Niveau %in% "National", ]) == 1, "9 zones du CWG + 1 ligne nationale")
+  verifier(!any(meb$Niveau %in% "Zone du CWG") && !any(grepl("ZONES DU CWG", unlist(meb))) && nrow(meb[meb$Niveau %in% "Région", ]) >= 17 &&
+           nrow(meb[meb$Niveau %in% "National", ]) == 1, "niveaux cercle, region et national seulement (pas de zone du CWG)")
+  regles <- read_excel(AN, sheet = "Coût médian du MEB alimentaire", col_names = FALSE, col_types = "text")[[1]]
+  verifier(!any(grepl("RCA|TdR|BCEAO|MSNA|fichier de param|CWG de 2023|CWG en 2023|Détail du MEB|panier minimal", regles)), "MEB : regles de calcul sans renvoi a un document exterieur")
   verifier(isTRUE(all.equal(num(ce$`Coût ménage de 5 (XOF)`), 5 * num(ce$`Coût par personne (XOF)`))), "menage = 5 x par personne")
   verifier(isTRUE(all.equal(num(ce$`Coût par personne (EUR)`), num(ce$`Coût par personne (XOF)`) / as.numeric(DEFAULT_EUR_XRATE))), "MEB en euros au taux du nettoyage")
-  det <- read_excel(AN, sheet = "Détail du MEB alimentaire", col_types = "text")
-  sem <- det[det$Variable == "semolina_price_item", ]
-  verifier(nrow(sem) == 4 && all(sem$`Région` == "Kidal") && all(sem$`Source du prix`[sem$Cercle != "Tessalit"] == "cercle") && sem$`Source du prix`[sem$Cercle == "Tessalit"] == "région",
-           "Kidal : semoule dans les 4 cercles ; Tessalit (2 prix plantes) prend le prix de la region")
-  nb <- num(det$`Nombre de prix dans le cercle`)
-  verifier(all((det$`Source du prix` == "cercle") == (nb >= 3)), "source du prix = cercle si et seulement si au moins 3 prix dans le cercle")
-  pot <- det[det$Cercle == "Sikasso" & det$Variable == "potato_price_item", ]
-  verifier(nrow(pot) == 1 && (num(pot$`Nombre de prix dans le cercle`) < 3 || pot$`Source du prix` == "cercle"), paste0("Sikasso : pommes de terre avec ", pot$`Nombre de prix dans le cercle`, " prix -> source ", pot$`Source du prix`))
-  verifier(all(abs(num(det$`Quantité par personne et par mois`[det$Variable == "beef_meat_price_item"]) - 7.2499) < 0.001) &&
-           all(abs(num(det$`Quantité par personne et par mois`[det$Variable == "fish_smoked_price_item"]) - 1.8125) < 0.001), "viande 7,25 kg / poisson 1,81 kg partout (60:40)")
+  kid <- ce[ce$`Région` %in% "Kidal", ]
+  verifier(nrow(kid) == 4 && grepl("Semoule", kid$Note[kid$Cercle == "Tessalit"]) && grepl("région", kid$Note[kid$Cercle == "Tessalit"]) &&
+           !any(grepl("Semoule", kid$Note[kid$Cercle != "Tessalit"])),
+           "Kidal : semoule mesuree dans 3 cercles ; Tessalit (2 prix plantes) prend le prix de la region (colonne Note)")
+  comp <- read_excel(AN, sheet = "meb_composition", col_types = "text")
+  verifier(!"Source" %in% names(comp), "meb_composition : sans colonne Source")
+  verifier(all(abs(num(comp$`Quantité par personne et par mois`[comp$Variable == "beef_meat_price_item"]) - 7.2499) < 0.001) &&
+           all(abs(num(comp$`Quantité par personne et par mois`[comp$Variable == "fish_smoked_price_item"]) - 1.8125) < 0.001), "viande 7,25 kg / poisson 1,81 kg partout (60:40)")
   grp <- read_excel(AN, sheet = "MEB alimentaire par groupe", col_types = "text"); gcols <- setdiff(names(grp), c("Niveau", "Région", "Cercle", "Zone du CWG", "Total (XOF par personne)"))
   gc <- grp[grp$Niveau %in% "Cercle", ]; gc <- gc[!is.na(num(gc$`Total (XOF par personne)`)), ]
   verifier(isTRUE(all.equal(rowSums(sapply(gc[gcols], num), na.rm = TRUE), num(gc$`Total (XOF par personne)`))), "somme des groupes = cout total (cercles calcules)")
   sfm <- read_excel(AN, sheet = "Score de Fonctionnalité", col_types = "text")
   verifier(sum(!is.na(num(sfm$`Total Score SFM`))) >= 41, paste0("SFM calcule pour les cercles + national (", sum(!is.na(num(sfm$`Total Score SFM`))), " scores)"))
   verifier(!any(grepl("^xl/threadedComments/", utils::unzip(AN, list = TRUE)$Name)), "classeur d'analyse sans fils de discussion (lisible par Excel)")
+  wbx <- paste(readLines(unz(AN, "xl/workbook.xml"), warn = FALSE), collapse = "")
+  verifier(grepl('activeTab="0"', wbx, fixed = TRUE) && sh[1] == "READ_ME", "classeur d'analyse : s'ouvre sur READ_ME (premier onglet, actif)")
   ma <- read_excel(AN, sheet = "meb_analysis", col_types = "text")
   verifier(all(ma$country == PAYS_ISO3) && all(ma$currency_code == DEVISE) && "ML20" %in% ma$admin1_code && !"ML00" %in% ma$admin1_code, "meb_analysis : MLI, XOF, Bamako recode ML20")
   m2 <- ma[ma$admin_level_aggregation %in% "admin2", ]
   verifier(nrow(m2) == 40 && !anyNA(m2$admin2_code) && !anyNA(m2$admin1_label) && !any(duplicated(m2$admin2_code)), "meb_analysis : 40 cercles, jointure sur les codes")
   fa <- read_excel(AN, sheet = "mfs_analysis", col_types = "text"); f2 <- fa[fa$admin_level_aggregation %in% "admin2", ]
   verifier(nrow(f2) == 40 && !anyNA(f2$admin2_code) && sum(!is.na(f2$mfs_functionality_classification)) == 40, "mfs_analysis : 40 cercles avec code et classification")
-  # 2e analyse avec un « mois precedent » fabrique a partir de la 1re : feuille du MEB seule, Mois = Novembre,
-  # couts divises par 1,05 -> evolution = +5,0 % partout (un classeur du MEME mois est refuse par les
+  # 2e analyse avec un « mois precedent » fabrique a partir de la 1re : feuilles du MEB et des prix, Mois = Novembre,
+  # couts et prix divises par 1,05 -> evolution = +5,0 % partout (un classeur du MEME mois est refuse par les
   # garde-fous). Meme nom de fichier que la 1re : le 1er classeur est mis de cote puis remis.
-  verifier("prix_cercles" %in% sh && !"Evolution des prix" %in% sh, "prix_cercles present ; pas de feuille « Evolution des prix » sans mois precedent")
   SYN <- attr(r, "synthese")
   verifier(!is.null(SYN) && file.exists(SYN), "page de synthese HTML produite avec l'analyse")
   h <- if (!is.null(SYN) && file.exists(SYN)) paste(readLines(SYN, encoding = "UTF-8", warn = FALSE), collapse = " ") else ""
-  nat_txt <- formatC(round(num(nat$`Coût par personne (XOF)`)), format = "d", big.mark = " ")
+  h <- gsub("[\u00a0\u202f]", " ", h)   # la page ecrit les milliers avec une espace fine insecable
+  nat_txt <- formatC(round(num(nat$`Coût par personne (XOF)`)), format = "d", big.mark = " ")
   verifier(grepl(nat_txt, h, fixed = TRUE) && grepl(paste0(sum(!is.na(cout)), "/40"), h, fixed = TRUE) && grepl("<svg", h, fixed = TRUE) &&
            lengths(regmatches(h, gregexpr("<path d='M", h))) >= 20,
            paste0("synthese : MEB national (", nat_txt, " XOF), cercles calcules (", sum(!is.na(cout)), "/40), graphiques et carte des 20 regions"))
+  n_teintes <- sum(vapply(c("#cce3fd", "#84b9f3", "#338ced", "#1b64be", "#0e3d7e"), function(cl) grepl(paste0("fill='", cl, "'"), h, fixed = TRUE), logical(1)))
+  verifier(grepl("class='leg-int'", h, fixed = TRUE) && n_teintes >= 4 && !grepl("par zone du CWG</h2>", h, fixed = TRUE),
+           paste0("synthese : carte du MEB sur une echelle d'intensite (", n_teintes, " teintes de bleu, legende graduee) ; plus de graphique par zone"))
   prec <- meb; prec$Mois[!is.na(prec$Mois)] <- "Novembre"
   prec$`Coût par personne (XOF)` <- num(prec$`Coût par personne (XOF)`) / 1.05
-  pc_prec <- read_excel(AN, sheet = "prix_cercles", col_types = "text"); pc_prec$prix <- num(pc_prec$prix) / 1.05
+  # « Prix médian par article » du mois precedent : meme disposition, prix / 1,05 (sans styles : aucun prix de secours repere)
+  pm_prec <- as.data.frame(read_excel(AN, sheet = "Prix médian par article", col_names = FALSE, col_types = "text"))
+  hr_p <- which(apply(pm_prec, 1, function(z) any(z %in% "Cercle")))[1]
+  for (j in 4:ncol(pm_prec)) { v <- num(pm_prec[[j]]); k <- seq_along(v) > hr_p & !is.na(v); pm_prec[[j]][k] <- as.character(v[k] / 1.05) }
   AN_PREC <- file.path(tempdir(), "analyse_mois_precedent_novembre.xlsx")
-  writexl::write_xlsx(list(`Coût médian du MEB alimentaire` = prec, prix_cercles = pc_prec), AN_PREC)
+  writexl::write_xlsx(list(`Coût médian du MEB alimentaire` = prec), AN_PREC)
+  wb_prec <- openxlsx2::wb_load(AN_PREC)
+  wb_prec <- openxlsx2::wb_add_worksheet(wb_prec, "Prix médian par article")
+  wb_prec <- openxlsx2::wb_add_data(wb_prec, "Prix médian par article", pm_prec, col_names = FALSE, na = "")
+  openxlsx2::wb_save(wb_prec, AN_PREC, overwrite = TRUE)
   AN_GARDE <- sub("\\.xlsx$", "_garde.xlsx", AN); file.rename(AN, AN_GARDE)
   SYN_GARDE <- if (!is.null(SYN) && file.exists(SYN)) { g <- sub("\\.html$", "_garde.html", SYN); file.rename(SYN, g); g } else NULL
   r2 <- lancer("analyse mensuelle (avec mois precedent)", run_analyse_pipeline(FINALE, previous_clean_path = AN_PREC, previous_mois = "Novembre"))
   evo <- read_excel(attr(r2, "dest"), sheet = "Evolution du MEB alimentaire", col_types = "text")
-  verifier(nrow(evo) > 0 && all(abs(num(evo$`Évolution`) - 0.05) < 1e-9, na.rm = TRUE) && sum(!is.na(num(evo$`Évolution`))) >= 50,
+  verifier(nrow(evo) > 0 && all(abs(num(evo$`Évolution`) - 0.05) < 1e-9, na.rm = TRUE) && sum(!is.na(num(evo$`Évolution`))) >= 45,
            paste0("Evolution du MEB : ", sum(!is.na(num(evo$`Évolution`))), " lignes comparees, +5,0 % partout"))
   verifier(any(grepl("^Novembre 2026", names(evo))), "Evolution : colonne du mois precedent lue dans le classeur (« Novembre 2026 »)")
   ep <- read_excel(attr(r2, "dest"), sheet = "Evolution des prix", skip = 3, col_types = "text")

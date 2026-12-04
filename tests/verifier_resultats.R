@@ -3,7 +3,7 @@
 ################################################################################
 # Recalcule, depuis clean_data et ressources/MLI_parametres_meb.xlsx, d'apres la methode documentee
 # (docs/TECHNICAL_REFERENCE.md, docs/Methodologie_MFS.md, page de methodologie) et SANS les fonctions de calcul du pipeline :
-#   1. le MEB alimentaire (cercles, regions, zones du CWG, national, feuille Detail, meb_analysis) ;
+#   1. le MEB alimentaire (cercles, regions, national, articles en prix de secours de la colonne Note, meb_analysis) ;
 #   2. les prix medians des cercles (« Prix médian par article ») ;
 #   3. le SFM (5 piliers, total, classification ; compare a calculate_mfs() puis aux feuilles arrondies) ;
 #   4. la feuille « Analyse » (chaque proportion, chaque effectif, chaque mediane de prix).
@@ -79,24 +79,24 @@ chk("cercles : cout par personne = somme(quantite x prix)", egal(j$cout, j$pp), 
 chk("cercles : « a interpreter avec prudence » (peu d'articles locaux ou trop de prix de secours) et « donnees insuffisantes » dans la Note",
     all(j$prudence == grepl("prudence", j$note)) && all(is.na(j$cout) == grepl("données insuffisantes", j$note)), paste0(sum(j$prudence), " cercles a interpreter avec prudence"))
 chk("cercles : menage = 5 x par personne ; EUR et USD aux taux du READ_ME", egal(j$men, 5 * j$pp) && egal(j$eur, j$pp / EUR, 1e-9) && egal(j$usd, 5 * j$pp / USD, 1e-9))
-det <- lire(AN, "Détail du MEB alimentaire") %>% transmute(admin1_label = `Région`, admin2_label = Cercle, var = Variable, s_prix = num(`Prix utilisé (XOF)`),
-  s_src = `Source du prix`, s_n = num(`Nombre de prix dans le cercle`), s_q = num(`Quantité par personne et par mois`))
-nn <- cm %>% left_join(cer, by = c("admin1_code", "admin2_code")) %>% select(all_of(G), var, n)
-jd <- inner_join(mine, det, by = c(G, "var")) %>% left_join(nn, by = c(G, "var")) %>% mutate(n = coalesce(n, 0L))
-chk("Detail : prix, source (cercle seulement a partir de 3 prix), nombre de prix et quantite de chaque article", nrow(jd) == nrow(mine) && nrow(det) == nrow(mine) &&
-    max(abs(jd$prix - jd$s_prix)) < 1e-9 && all(jd$source == jd$s_src) && all(jd$n == jd$s_n) && max(abs(jd$q - jd$s_q)) < 1e-9 && all((jd$source == "cercle") == (jd$n >= MINP)),
-    paste0(nrow(jd), " lignes ; sources : ", paste(names(table(mine$source)), table(mine$source), collapse = ", ")))
+# articles en prix de secours (moins de MINP prix dans le cercle) : tous cites dans la colonne Note, avec leur source,
+# et aucun autre (la feuille « Détail du MEB alimentaire » a ete retiree le 04/12/2026)
+lib_art <- setNames(lire(P, "articles")$libelle, lire(P, "articles")$variable)
+sec <- mine %>% filter(source != "cercle") %>% mutate(lib = unname(lib_art[var]))
+seg_note <- function(nt) ifelse(!is.na(nt) & grepl("Prix de secours", nt), sub(" \\|.*$", "", sub("^.*Prix de secours \\([^)]*\\) : ", "", nt)), "")
+jn <- sc %>% mutate(seg = seg_note(note), n_note = lengths(regmatches(seg, gregexpr(" prix ; ", seg)))) %>%
+  left_join(sec %>% group_by(across(all_of(G))) %>% summarise(n_att = n(), libs = list(lib), srcs = list(source), .groups = "drop"), by = G) %>% mutate(n_att = coalesce(n_att, 0L))
+ok_note <- all(jn$n_note == jn$n_att) && all(vapply(seq_len(nrow(jn)), function(i) all(mapply(function(l, s) grepl(paste0(l, " ("), jn$seg[i], fixed = TRUE) && grepl(paste0("; ", s, ")"), jn$seg[i], fixed = TRUE),
+                                                                                         jn$libs[[i]] %||% character(0), jn$srcs[[i]] %||% character(0))), logical(1)))
+chk("Note : chaque article en prix de secours (moins de 3 prix dans le cercle) cite avec sa source, et seulement ceux-la", ok_note,
+    paste0(nrow(sec), " articles en prix de secours ; sources : ", paste(names(table(mine$source)), table(mine$source), collapse = ", ")))
 reg <- cer %>% distinct(admin1_code, admin1_label)
 mr <- reg %>% rowwise() %>% mutate(cout = { zn <- zon$zone_cwg[zon$admin1 == admin1_code]; v <- panier(admin1_code); s <- secours(admin1_code, zn); names(s)[1] <- "local"
   evaluer(v, resoudre(v, s), "local")$cout }) %>% ungroup()
 jr <- inner_join(mr, meb %>% filter(Niveau == "Région") %>% transmute(admin1_label = `Région`, s = num(`Coût par personne (XOF)`)), by = "admin1_label")
 chk("regions : panier regional (mediane des cercles avec au moins 3 prix, meme regle de suffisance)", nrow(jr) == nrow(reg) && egal(jr$cout, jr$s),
     paste0(sum(is.na(jr$cout)), " region(s) non calculee(s)"))
-zl <- sort(unique(zon$zone_cwg[zon$admin1 %in% reg$admin1_code]))
-mz <- tibble(zone = zl, cout = vapply(zl, function(zn) { v <- panier(zon$admin1[zon$zone_cwg == zn][1])
-  evaluer(v, resoudre(v, list(local = vec(zmed, zmed$zone == zn), national = nvec, "national (tous les cercles)" = nall)), "local")$cout }, 0))
-jz <- inner_join(mz, meb %>% filter(Niveau == "Zone du CWG") %>% transmute(zone = `Zone du CWG`, s = num(`Coût par personne (XOF)`)), by = "zone")
-chk("zones du CWG : panier de zone", nrow(jz) == length(zl) && egal(jz$cout, jz$s))
+chk("niveaux : cercles, regions et national seulement (pas de niveau zone du CWG, comme la RCA)", all(meb$Niveau[!is.na(meb$Niveau)] %in% c("Cercle", "Région", "National")))
 chk("parametres : une seule cereale et un seul tubercule par zone", all(zon %>% group_by(zone_cwg) %>% summarise(k = n_distinct(cereale) + n_distinct(tubercule)) %>% pull(k) == 2))
 snat <- num(meb$`Coût par personne (XOF)`[meb$Niveau %in% "National"])
 chk("national = mediane des cercles calcules", abs(median(cout$cout, na.rm = TRUE) - snat) < 1e-6, paste(round(snat), "XOF par personne,", sum(!is.na(cout$cout)), "cercles"))
@@ -217,8 +217,10 @@ cda <- lire(DS, "clean_data", skip = 1)
 sv <- lire(DS, "survey"); names(sv) <- tolower(names(sv)); ch <- lire(DS, "choices"); names(ch) <- tolower(names(ch))
 typ <- setNames(sub("\\s.*$", "", sv$type), sv$name); lst <- setNames(sub("^select_(one|multiple)\\s+", "", sv$type), sv$name)
 grp <- as.character(unlist(a[1, -(1:3)])); grp <- grp[!is.na(grp)]
+grp_cercle <- sub("\n.*$", "", grp)   # en-tete « Cercle\n(Région) » : une colonne par cercle
+chk("Analyse : une colonne par cercle evalue", setequal(grp_cercle, unique(cda$admin2_label)) && !anyDuplicated(grp_cercle), paste(length(grp), "colonnes de cercle"))
 hdr_r <- which(grepl("^N=", a[[3]]) | (!is.na(a[[2]]) & a[[2]] %in% sv$name & is.na(a[[3]])))   # en-tete de bloc (N=0 : pas de « N= »)
-sous <- function(j) if (j == 1) cda else cda[cda$admin1_label %in% grp[j - 1], ]
+sous <- function(j) if (j == 1) cda else cda[cda$admin2_label %in% grp_cercle[j - 1], ]
 n_val <- 0; pb_val <- character(0); pb_opt <- character(0); pb_n <- 0; n_med <- 0; pb_med <- 0
 for (h in hdr_r) {
   v <- a[[2]][h]; t <- typ[v]; fin <- if (any(hdr_r > h)) min(hdr_r[hdr_r > h]) - 1 else nrow(a)
@@ -243,7 +245,7 @@ for (h in hdr_r) {
   }
 }
 chk("Analyse : chaque option sous sa question", !length(pb_opt), paste(length(hdr_r), "questions", if (length(pb_opt)) paste0("; ex. ", pb_opt[1]) else ""))
-chk("Analyse : proportions recalculees (ensemble et regions)", !length(pb_val), paste0(n_val - length(pb_val), "/", n_val, if (length(pb_val)) paste0(" ; ex. ", pb_val[1]) else ""))
+chk("Analyse : proportions recalculees (ensemble et cercles)", !length(pb_val), paste0(n_val - length(pb_val), "/", n_val, if (length(pb_val)) paste0(" ; ex. ", pb_val[1]) else ""))
 chk("Analyse : effectifs N / n", pb_n == 0, paste(pb_n, "ecart(s)"))
 chk("Analyse : medianes des prix (tous les prix releves)", pb_med == 0 && n_med > 0, paste0(n_med - pb_med, "/", n_med))
 

@@ -26,6 +26,76 @@ XRATE_DATE <- "2026-12-01"
 XRATE_SOURCE <- "BCEAO, cours de référence des principales devises contre franc CFA"
 
 #-------------------------------------------------------------------------------
+# texte de la feuille READ_ME (jeu de donnees nettoye et classeur d'analyse)
+#-------------------------------------------------------------------------------
+# Tire des termes de reference de l'ICSM Mali 2026 (contexte, objectifs, questions de recherche, methodologie, limites)
+# et du DAP 2026 (Lisez-Moi : presentation et methodologie de l'ICSM). Le texte ne renvoie a aucun document exterieur
+# au classeur (demande utilisateur, 04/12/2026). Les lignes calculees (periode, couverture, nombre d'enquetes, taux,
+# partenaires) sont ajoutees par write_read_me_sheet() (scripts/fonctions_nettoyage.R) et par l'analyse.
+READ_ME_CONTEXTE <- paste(
+  "Le Mali traverse une crise prolongée : conflit dans le Nord et le Centre, blocus de plusieurs villes et, depuis septembre 2025, crise du carburant qui perturbe l'approvisionnement des marchés, augmente les coûts de transport et pèse sur les prix.",
+  "La plupart des ménages achètent leur nourriture au marché, et les transferts monétaires (espèces, coupons) sont une modalité clé de la réponse humanitaire.",
+  "Le suivi des prix existant porte surtout sur les denrées alimentaires ; il renseigne peu sur les articles non alimentaires et l'énergie, les stocks, les délais de réapprovisionnement ou l'accès au cash.",
+  "L'Initiative conjointe de suivi des marchés (ICSM / JMMI), conduite par REACH avec le Cash Working Group (CWG) du Mali et ses partenaires, comble ce manque par une collecte mensuelle auprès des commerçants.")
+READ_ME_OBJECTIF <- "Informer la programmation humanitaire basée sur les transferts monétaires au Mali, coordonnée par le Cash Working Group, en assurant un suivi régulier des prix, de la disponibilité des biens et du fonctionnement des marchés."
+READ_ME_OBJECTIFS_SPEC <- paste0("- ", c(
+  "Suivre le niveau et l'évolution des prix des principaux biens alimentaires, non alimentaires et énergétiques, et le coût du panier alimentaire du MEB.",
+  "Mesurer la fonctionnalité des marchés (accessibilité, disponibilité, abordabilité, résilience, infrastructures) avec le score de fonctionnalité des marchés (SFM).",
+  "Comprendre la capacité des marchés à répondre à une hausse de la demande : stocks, réapprovisionnement, chaînes d'approvisionnement, transport.",
+  "Comprendre l'accès des commerçants et de leurs clients au cash, aux services financiers et au crédit."), collapse = "\n")
+READ_ME_QUESTIONS <- paste0("- ", c(
+  "Quel est le prix médian des articles suivis et le coût du MEB alimentaire, par cercle et par région, et comment évoluent-ils d'un mois à l'autre ?",
+  "Quelle est la disponibilité des articles suivis et quelles sont les causes des ruptures ?",
+  "Quel est le niveau de fonctionnalité des marchés évalués et quelles dimensions sont les plus contraintes ?",
+  "Comment évoluent la demande, les prix, les fournisseurs et les conditions de transport, et quels facteurs l'expliquent ?",
+  "Quel est l'accès des commerçants et de leurs clients au cash, aux services financiers et au crédit ?"), collapse = "\n")
+READ_ME_METHODE_COLLECTE <- paste(
+  "Entretiens structurés avec des informateurs clés : les commerçants au détail (et non les grossistes), pour mesurer les prix payés par les consommateurs.",
+  "Échantillonnage raisonné : le marché principal du chef-lieu de chaque cercle évalué ; dans chaque marché, les commerçants vendant le plus grand nombre d'articles suivis sont priorisés, un seul commerce par commerçant.",
+  "Pour chaque article, le prix de la qualité la moins chère disponible est relevé (celle qu'achèterait un ménage vulnérable), avec un objectif d'au moins 4 prix par article et par marché auprès de commerçants différents.",
+  "Prix ramenés à une unité standard (kilogramme, litre ou unité) ; les unités locales (tas, mesure) sont pesées ou converties.",
+  "Collecte mensuelle, du 1er au 15 du mois, sur KoboCollect. Le questionnaire couvre le commerçant, les prix, stocks et délais de réapprovisionnement par article, la disponibilité au marché, la fonctionnalité du marché (SFM) et des questions sur la demande, le transport et les fournisseurs.")
+READ_ME_METHODE_NETTOYAGE <- paste(
+  "Suivi quotidien pendant la collecte (entretiens reçus par partenaire et par cercle, prix manquants, qualité par enquêteur), puis nettoyage selon les normes minimales d'IMPACT (feuille CHECKLIST_Data_Cleaning).",
+  "Contrôles logiques et valeurs suspectes vérifiés avec les équipes de terrain ; prix inhabituels comparés à la médiane du cercle ; réponses « autre » recodées ; entretiens sans consentement ou en double supprimés ; prix recalculés à l'unité standard après chaque correction.",
+  "Chaque modification est dans cleaning_log, chaque suppression dans deletion_log. Les données personnelles (coordonnées GPS, appareil, nom du commerce, identifiant de l'enquêteur) sont retirées.")
+READ_ME_LIMITES <- paste(
+  "Échantillonnage raisonné : les résultats ne sont pas statistiquement représentatifs et sont indicatifs à l'échelle du marché et du cercle.",
+  "Quand moins de 4 prix ont pu être relevés pour un article dans un marché, la médiane est calculée avec les prix disponibles et signalée comme telle.",
+  "Le contexte sécuritaire, les blocus et la crise du carburant peuvent empêcher la collecte dans certains marchés et rendre les prix très volatils : les données peuvent devenir rapidement obsolètes.")
+# libelles des lignes de taux (relus par l'analyse : read_xrates_from_readme() dans scripts/fonctions_analyse.R)
+READ_ME_LIB_TAUX <- c(eur = "Taux de change EUR/XOF (XOF pour 1 EUR)", usd = "Taux de change USD/XOF (XOF pour 1 USD)")
+READ_ME_LIB_CONTACTS <- "Contacts (Nom - poste - adresse e-mail)"
+# lignes d'introduction du READ_ME (libelle, texte), dans l'ordre ; methode_analyse : ajoutee par l'analyse seulement.
+# periode, couverture, nombre, taux, partenaires et contacts : valeurs du cycle (texte deja mis en forme accepte).
+readme_sections_nettoyage <- function(collection_start, collection_end, admin1_covered, admin2_covered, partners_covered,
+                                      final_survey_count, eur_xrate, usd_xrate, methode_analyse = NULL,
+                                      periode = NULL, couverture = NULL, partenaires = NULL, contacts = NULL) {
+  s <- list(
+    c("Contexte", READ_ME_CONTEXTE),
+    c("Objectif général", READ_ME_OBJECTIF),
+    c("Objectifs spécifiques", READ_ME_OBJECTIFS_SPEC),
+    c("Questions de recherche", READ_ME_QUESTIONS),
+    c("Méthodologie de collecte", READ_ME_METHODE_COLLECTE),
+    c("Nettoyage des données", READ_ME_METHODE_NETTOYAGE),
+    if (!is.null(methode_analyse)) c("Méthodologie d'analyse", methode_analyse),
+    c("Limites", READ_ME_LIMITES),
+    c("Période de collecte", if (!is.null(periode)) periode else paste0(collection_start, " au ", collection_end)),
+    c("Couverture géographique", if (!is.null(couverture)) couverture else paste0(
+      "Régions couvertes : ", paste(sort(unique(admin1_covered)), collapse = ", "),
+      " | Cercles couverts : ", paste(sort(unique(admin2_covered)), collapse = ", "))),
+    c("Nombre final d'enquêtes", as.character(final_survey_count)),
+    c(READ_ME_LIB_TAUX[["eur"]], as.character(eur_xrate)),
+    c(READ_ME_LIB_TAUX[["usd"]], as.character(usd_xrate)),
+    c("Partenaires participants", if (!is.null(partenaires)) partenaires else paste0(
+      "Coordonné par REACH avec le Cash Working Group (CWG) ; collecte de terrain assurée ce cycle par : ",
+      paste(sort(unique(partners_covered)), collapse = ", "), ".")),
+    c(READ_ME_LIB_CONTACTS, if (!is.null(contacts)) contacts else "Équipe REACH Mali (à compléter)")
+  )
+  Filter(Negate(is.null), s)
+}
+
+#-------------------------------------------------------------------------------
 # niveaux administratifs (outil Kobo : admin1 = region, admin2 = cercle, admin3 = commune)
 #-------------------------------------------------------------------------------
 NIVEAU_ADMIN1 <- "Région"; NIVEAU_ADMIN2 <- "Cercle"; NIVEAU_ADMIN3 <- "Commune"
@@ -96,9 +166,9 @@ DUREE_ETAPES <- list(
   suivi      = c(fixe = 15,  par_1000 = 2),     # 17 s pour 1 000 entretiens, 21 s pour 3 000
   pour_suivi = c(fixe = 84,  par_1000 = 8.5),   # 92 s / 109 s
   finale     = c(fixe = 119, par_1000 = 19.5),  # 138 s / 177 s
-  analyse    = c(fixe = 250, par_1000 = 60)     # 04/12/2026, echantillon realiste (951 entretiens nettoyes) : ~5 min avec
-)                                               # 6 processus (PROCESSUS_ANALYSE) ; 25 min avant l'acceleration. Cout surtout fixe
-                                                # (~210 questions x ensemble + regions) ; plus lent avec moins de coeurs
+  analyse    = c(fixe = 250, par_1000 = 60)     # 04/12/2026, analyse descriptive par cercle, 951 entretiens nettoyes, 6 processus :
+)                                               # 151-164 s ordinateur peu charge, 443-457 s charge (par region : 166-323 s).
+                                                # Cout surtout fixe (~210 questions x ensemble + 40 cercles)
 DUREE_MOIS_PRECEDENT <- 0   # secondes ajoutees a l'analyse avec le classeur du mois precedent (mesure : aucune)
 FACTEUR_DUREE_SERVEUR <- 1
 

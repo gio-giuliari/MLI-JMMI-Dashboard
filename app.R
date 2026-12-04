@@ -322,7 +322,7 @@ ui <- shiny::bootstrapPage(
               div(class = "step-box",
                 div(class = "step-title", "\u00c9tape 3 - Comparaison optionnelle au mois précédent"),
                 div(class = "info-row", style = "margin-bottom:10px;",
-                  "Pour comparer le coût des paniers à celui du mois précédent (feuille \"Evolution du MEB alimentaire\") : importez le classeur d'ANALYSE ICSM de ce mois précédent (le fichier téléchargé le mois dernier en mode « Analyse mensuelle », PAS le classeur nettoyé) et indiquez son nom. Laissez vide pour ignorer cette comparaison - la feuille sera alors laissée vide."),
+                  "Pour comparer le coût des paniers à celui du mois précédent (feuille \"Evolution du MEB alimentaire\") : importez le classeur d'ANALYSE ICSM de ce mois précédent (le fichier téléchargé le mois dernier en mode « Analyse mensuelle », PAS le classeur nettoyé) et indiquez son nom. Laissez vide pour ignorer cette comparaison : les feuilles « Evolution du MEB alimentaire » et « Evolution des prix » ne sont alors pas créées."),
                 fluidRow(
                   column(3, textInput("analyse_mois_precedent", "Mois précédent (ex. Novembre)", width = "100%")),
                   column(6, fileInput("file_analyse_previous", "Classeur d'ANALYSE ICSM du mois précédent (.xlsx, optionnel)", accept = ".xlsx", width = "100%", buttonLabel = "Parcourir\u2026", placeholder = "Aucun fichier s\u00e9lectionn\u00e9"))

@@ -205,7 +205,7 @@ cat("  ..OK (", nrow(clean_data), " lignes, ", ncol(clean_data), " colonnes, ", 
 
 ################################################################################
 # MEB ALIMENTAIRE PAR ZONE DU CWG (Mali) : "Coût médian du MEB alimentaire", "MEB alimentaire par groupe",
-# "Détail du MEB alimentaire", "Evolution du MEB alimentaire" - remplace les feuilles PMAS de la RCA.
+# "Evolution du MEB alimentaire" (avec le mois precedent seulement) - remplace les feuilles PMAS de la RCA.
 # Voir scripts/analyse_feuilles_meb.R (feuilles) et scripts/meb_mli.R (calcul).
 ################################################################################
 source("scripts/analyse_feuilles_meb.R", local = TRUE)
@@ -303,9 +303,9 @@ for (it in price_items) {
     prix_median[[it]][hors] <- NA_real_; nc_cells[[it]] <- which(hors); source_prix[[it]][hors] <- "n.c."
   }
 }
-# Mali : feuille technique « prix_cercles » (format long, une ligne par cercle et par article, plus la ligne nationale) :
-# nombre de prix, mediane du cercle, prix affiche et sa source. Relue le mois suivant par « Evolution des prix », qui
-# sait ainsi quels prix etaient des prix de secours dans chacun des deux mois.
+# Mali : prix_cercles_df (objet interne, format long, une ligne par cercle et par article, plus la ligne nationale) :
+# nombre de prix, mediane du cercle, prix affiche et sa source. Sert a « Evolution des prix » (mois courant) ; le mois
+# precedent est relu dans sa feuille « Prix médian par article » (voir scripts/evolution_prix.R).
 codes_cercle <- clean_data %>% distinct(admin1_label, admin2_label, admin2_code) %>% distinct(admin1_label, admin2_label, .keep_all = TRUE)
 a2_of_row <- codes_cercle$admin2_code[match(paste(prix_median$admin1_label, prix_median$admin2_label), paste(codes_cercle$admin1_label, codes_cercle$admin2_label))]
 prix_cercles_df <- bind_rows(
@@ -384,7 +384,7 @@ legend_r1 <- national_row_r + 4
 legend_r2 <- legend_r1 + 1
 wb_final <- wb_add_data(wb_final, "Prix médian par article", data.frame("*"), start_row = legend_r1, start_col = 1, col_names = FALSE)
 wb_final <- wb_add_data(wb_final, "Prix médian par article",
-                        data.frame(paste0("1 à ", PRIX_ITEM_MIN_OBS - 1, " prix rapportés dans le cercle (moins de ", PRIX_ITEM_MIN_OBS, ") - prix de secours affiché, comme pour le MEB (la médiane locale est dans « Détail du MEB alimentaire » pour les articles du panier)")),
+                        data.frame(paste0("1 à ", PRIX_ITEM_MIN_OBS - 1, " prix rapportés dans le cercle (moins de ", PRIX_ITEM_MIN_OBS, ") - prix de secours affiché, comme pour le MEB")),
                         start_row = legend_r1, start_col = 2, col_names = FALSE)
 wb_final <- wb_add_data(wb_final, "Prix médian par article", data.frame("*"), start_row = legend_r2, start_col = 1, col_names = FALSE)
 wb_final <- wb_add_data(wb_final, "Prix médian par article",
@@ -513,7 +513,7 @@ wb_final <- wb_set_col_widths(wb_final, "Prix médian par article", cols = 4:las
 wb_final <- wb_freeze_pane(wb_final, "Prix médian par article", first_active_row = 4, first_active_col = 4)
 cat("  ..OK (Prix médian par article :", n_communes, "cercles)\n")
 
-# Mali : feuille technique « prix_cercles » et, avec le classeur du mois precedent, « Evolution des prix »
+# Mali : « Evolution des prix », seulement avec le classeur du mois precedent (prix_cercles_df reste un objet interne)
 source("scripts/evolution_prix.R", local = TRUE)
 
 ################################################################################
@@ -852,13 +852,20 @@ cat("\n- ANALYSE DESCRIPTIVE (feuille 'Analyse') ...\n")
 # par article" ci-dessus (memes variables techniques "<item>_price_item", deja filtrees aux articles
 # reellement presents ce mois-ci) plutot que de re-deviner les noms de colonnes de prix depuis l'outil
 # kobo - evite toute divergence entre les deux feuilles.
-my_loa <- build_loa(kobo_survey, group_var = "admin1_label", price_vars = as.character(PRICE_ITEM_CATALOG$item_var))   # Mali : par region
+# Mali : par cercle (marche = cercle), comme la RCA (une colonne par sous-prefecture) - demande utilisateur du 04/12/2026
+# (etait par region). Colonnes rangees par region puis cercle, en-tete « Cercle (Région) ».
+my_loa <- build_loa(kobo_survey, group_var = "admin2_label", price_vars = as.character(PRICE_ITEM_CATALOG$item_var))
+ordre_cercles <- clean_data %>% distinct(admin1_label, admin2_label) %>% filter(!is.na(admin2_label)) %>%
+  distinct(admin2_label, .keep_all = TRUE) %>% arrange(admin1_label, admin2_label)
+if (anyDuplicated(clean_data %>% distinct(admin1_label, admin2_label) %>% pull(admin2_label))) {
+  avertir("Deux cercles de régions différentes portent le même nom : ils sont regroupés dans une seule colonne de la feuille « Analyse ».")
+}
 missing_vars <- setdiff(my_loa$analysis_var, colnames(clean_data))
 if (length(missing_vars) > 0) {
   cat("  (", length(missing_vars), " variable(s) de l'outil absente(s) de clean_data, ignorees)\n", sep = "")
   my_loa <- my_loa %>% filter(analysis_var %in% colnames(clean_data))
 }
-cat("  LOA generee :", nrow(my_loa), "lignes (", n_distinct(my_loa$analysis_var), "variables, national + admin2)\n")
+cat("  LOA generee :", nrow(my_loa), "lignes (", n_distinct(my_loa$analysis_var), "variables, ensemble + cercles)\n")
 
 # clean_data est lu entierement en texte (voir LECTURE DU CLASSEUR ci-dessus) - les variables de prix
 # (analysis_type = "median") doivent etre numeriques pour srvyr::survey_median(), sans quoi
@@ -928,7 +935,7 @@ if (n_proc_analyse > 1) {
 }
 if (is.null(res_analyse)) res_analyse <- lapply(taches_analyse, analyser_question)
 my_results <- list(results_table = do.call(rbind, res_analyse))
-cat("  analyse descriptive : ", length(taches_analyse), " calculs (", n_distinct(my_loa$analysis_var), " questions, ensemble et regions), ", n_proc_analyse, " processus, ",
+cat("  analyse descriptive : ", length(taches_analyse), " calculs (", n_distinct(my_loa$analysis_var), " questions, ensemble et cercles), ", n_proc_analyse, " processus, ",
     round(as.numeric(difftime(Sys.time(), t_analyse, units = "secs"))), " s\n", sep = "")
 
 # format_analysis_results() lit les libelles DIRECTEMENT depuis survey/choices (pas besoin de
@@ -955,7 +962,9 @@ format_analysis_results(
   choices       = kobo_choices,
   output_path   = analyse_tmp_path,
   label_col     = "label",
-  sheet_name    = "Analyse"
+  sheet_name    = "Analyse",
+  group_order   = ordre_cercles$admin2_label,
+  group_labels  = setNames(paste0(ordre_cercles$admin2_label, "\n(", ordre_cercles$admin1_label, ")"), ordre_cercles$admin2_label)
 )
 wb_analyse <- wb_load(analyse_tmp_path)
 wb_final <- wb_clone_worksheet(wb_final, old = "Analyse", new = "Analyse", from = wb_analyse)
@@ -1022,14 +1031,14 @@ composition_meb <- bind_rows(lapply(zones_presentes, function(zn) {
            `Cercles de la zone` = length(cercles_zone))
 })) %>% transmute(`Zone du CWG`, `Régions`, Groupe = groupe, Article, Variable = variable,
                   `Quantité par personne et par mois` = quantite_par_personne_mois, `Unité du prix` = unite,
-                  `Cercles avec au moins 3 prix ce mois-ci`, `Cercles de la zone`, Source = source)
+                  `Cercles avec au moins 3 prix ce mois-ci`, `Cercles de la zone`)   # colonne Source retiree (demande utilisateur, 04/12/2026)
 names(composition_meb)[8] <- paste0("Cercles avec au moins ", meb_params$min_prix, " prix ce mois-ci")   # seuil du fichier de parametres
 wb_final <- wb_add_worksheet(wb_final, "meb_composition")
 wb_final <- wb_add_data(wb_final, "meb_composition", composition_meb)
 wb_final <- wb_add_font(wb_final, "meb_composition", dims = wb_dims(rows = 1, cols = 1:ncol(composition_meb)), bold = TRUE)
 wb_final <- wb_add_fill(wb_final, "meb_composition", dims = wb_dims(rows = 1, cols = 1:ncol(composition_meb)), color = wb_color(hex = "FFD9D9D9"))
 wb_final <- wb_add_numfmt(wb_final, "meb_composition", dims = wb_dims(rows = 2:(nrow(composition_meb) + 1), cols = 6), numfmt = "0.000")
-wb_final <- wb_set_col_widths(wb_final, "meb_composition", cols = 1:ncol(composition_meb), widths = c(14, 30, 13, 28, 26, 14, 18, 14, 12, 80))
+wb_final <- wb_set_col_widths(wb_final, "meb_composition", cols = 1:ncol(composition_meb), widths = c(14, 30, 13, 28, 26, 14, 18, 14, 12))
 wb_final <- wb_freeze_pane(wb_final, "meb_composition", first_active_row = 2)
 zone_band <- c("FFFCE9D6", "FFDCE9F5")
 for (k in seq_along(zones_presentes)) {
@@ -1225,104 +1234,127 @@ wb_final <- style_admin_level_sheet(wb_final, "mfs_analysis", mfs_analysis, valu
 cat("  ..OK (mfs_analysis :", nrow(mfs_analysis), "lignes,", ncol(mfs_analysis), "colonnes)\n")
 
 ################################################################################
-# MISE A JOUR DE LA FEUILLE READ_ME : DESCRIPTION DES FEUILLES D'ANALYSE
+# FEUILLE READ_ME (reconstruite par l'analyse) : contexte, objectifs, methodologie, valeurs du cycle, index des feuilles
 ################################################################################
-# demande utilisateur : "when the analysis is done add a description of all the sheets in the file, in
-# the dedicated part of the read me" - complete le tableau "Contenu" deja rempli par le NETTOYAGE
-# (write_read_me_sheet() dans fonctions_nettoyage.R) avec les feuilles ajoutees ici par l'ANALYSE, dans
-# le meme style (police/gras colonne A, retour a la ligne colonne B). La derniere ligne DEJA remplie est
-# detectee dynamiquement (pas de numero de ligne code en dur : le nombre de lignes du nettoyage varie
-# d'un cycle a l'autre - deletion_log present/absent, etc.). Applique aussi retroactivement
-# estimate_wrapped_row_height() (scripts/fonctions_analyse.R - meme logique que cote nettoyage) aux
-# lignes du tableau "Contenu" deja remplies par le nettoyage : le classeur importe a pu etre nettoye
-# AVANT cette fonctionnalite et porter encore des hauteurs de ligne fixes (demande utilisateur : "make
-# the rows width dependent on the content").
+# Mali (04/12/2026, demande utilisateur) : le READ_ME est reecrit entierement ici plutot que complete. Meme texte que
+# le jeu de donnees nettoye (constantes READ_ME_* de scripts/parametres_mli.R, tirees des TdR et du DAP 2026), plus la
+# methodologie d'analyse. Ni avertissements (ils restent affiches dans le tableau de bord) ni source des taux de
+# change, ni renvoi a un document exterieur au classeur. Periode, partenaires et contacts repris du READ_ME du classeur
+# importe (valeurs saisies par l'equipe conservees) ; couverture et nombre d'enquetes recalcules depuis clean_data ;
+# descriptions des feuilles du nettoyage reprises de son index. Index des feuilles dans l'ordre final des onglets.
+desired_order <- c("READ_ME", "Lisez_moi",
+                   "Données nettoyées", "Coût médian du MEB alimentaire", "MEB alimentaire par groupe",
+                   "Evolution du MEB alimentaire", "Prix médian par article", "Evolution des prix",
+                   "Score de Fonctionnalité", "Analyse",
+                   "CHECKLIST_Data_Cleaning", "Checklist_Data_Analysis",
+                   "survey", "choices", "raw_data", "clean_data",
+                   "cleaning_log", "deletion_log", "variable_tracker",
+                   "meb_composition", "meb_analysis", "mfs_analysis")  # demande utilisateur : toujours en tout dernier
+cat("\n- READ_ME (contexte, objectifs, methodologie, index des feuilles) ...\n")
 readme_sheet_name <- intersect(c("READ_ME", "Lisez_moi"), wb_get_sheet_names(wb_final))[1]
-if (!is.na(readme_sheet_name)) {
-  cat("\n- MISE A JOUR de la feuille \"", readme_sheet_name, "\" (index des feuilles) ...\n", sep = "")
-  # Mali : titre du classeur d'analyse (le READ_ME vient du nettoyage, titre « ... - Nettoyage des donnees »)
-  wb_final <- wb_add_data(wb_final, readme_sheet_name, paste0(PAYS, " - Initiative conjointe de suivi des marchés (ICSM / JMMI) - Données nettoyées et analyse mensuelle"),
-                          start_row = 1, start_col = 1, col_names = FALSE)
-  # sous-titre avec le mois accentue (un classeur nettoye plus ancien porte encore « Decembre »)
-  wb_final <- wb_add_data(wb_final, readme_sheet_name, paste0("Collecte de données de ", MOIS_AFFICHE, " ", ANNEE),
-                          start_row = 2, start_col = 1, col_names = FALSE)
-  readme_df <- wb_to_df(wb_final, sheet = readme_sheet_name, col_names = FALSE)
-  readme_last_row <- max(which(!is.na(readme_df[[1]]) | !is.na(readme_df[[2]])))
-  contenu_banner_row <- which(readme_df[[1]] == "Contenu")
-
-  if (length(contenu_banner_row) > 0) {
-    index_first_row <- contenu_banner_row[1] + 2  # +1 = ligne d'en-tete "Onglets"/"Description", +1 = 1ere ligne de donnees
-
-    # hauteur dependante du contenu pour les lignes d'INTRODUCTION du haut (Contexte du projet, Objectif
-    # general, ...) egalement deja remplies par le nettoyage - lignes 1 et 2 (bannieres titre/sous-titre,
-    # texte court sur une seule ligne, hauteur fixe volontaire) et la banniere "Contenu" elle-meme
-    # exclues.
-    intro_last_row <- contenu_banner_row[1] - 1
-    if (3 <= intro_last_row) {
-      for (rr in 3:intro_last_row) {
-        wb_final <- wb_set_row_heights(wb_final, readme_sheet_name, rows = rr,
-                                       heights = estimate_wrapped_row_height(readme_df[[2]][rr], col_width_chars = 100))
-      }
-    }
-
-    # hauteur dependante du contenu pour les lignes DEJA remplies par le nettoyage dans le tableau
-    # "Contenu"
-    if (index_first_row <= readme_last_row) {
-      for (rr in index_first_row:readme_last_row) {
-        txt <- readme_df[[2]][rr]
-        wb_final <- wb_set_row_heights(wb_final, readme_sheet_name, rows = rr,
-                                       heights = estimate_wrapped_row_height(txt, col_width_chars = 100))
-      }
-    }
-
-    ANALYSIS_SHEET_DESCRIPTIONS <- list(
-      "Checklist_Data_Analysis" = "Auto-évaluation des normes minimales, reprise à l'étape d'analyse - remplie automatiquement pour les vérifications que le script peut certifier, le reste à compléter par le réviseur.",
-      "Données nettoyées" = "Copie de clean_data (mêmes données et mise en forme), codes de réponse remplacés par leurs libellés ; colonnes de prix individuels et de prix en euros/dollars masquées (détaillées dans les feuilles de prix et du MEB).",
-      "Coût médian du MEB alimentaire" = paste0("Coût du panier alimentaire du MEB (CWG), par cercle, région, zone du CWG et au niveau national, par personne et pour un ménage de ", meb_params$taille_menage, ", en XOF, euros et dollars US. Le panier dépend de la zone du CWG (céréale et tubercule de référence). Règles de calcul sous le tableau."),
-      "MEB alimentaire par groupe" = "Mêmes lignes, coût par groupe d'aliments (céréales, tubercules, légumineuses, viande, poisson, œufs, lait, légumes, fruits, huile, sucre), en XOF par personne et par mois.",
-      "Détail du MEB alimentaire" = "Pour chaque cercle et chaque article du panier : quantité, nombre de prix, prix utilisé et sa source (cercle, ou prix emprunté à la région, à la zone du CWG ou au niveau national), coût.",
-      "Evolution du MEB alimentaire" = "Comparaison du coût par personne avec le classeur d'analyse du mois précédent (si importé).",
-      "Prix médian par article" = paste0("Prix médian des 28 articles, par cercle (marché) et au niveau national (médiane des médianes des cercles avec au moins ", PRIX_ITEM_MIN_OBS, " prix), en XOF par unité standard ; ligne nationale aussi en euros et en dollars US. Médiane du cercle à partir de ", PRIX_ITEM_MIN_OBS, " prix (règle de la RCA) ; en dessous, prix de secours comme pour le MEB : fond rose = 1 à ", PRIX_ITEM_MIN_OBS - 1, " prix dans le cercle, texte rouge = aucun prix ; n.c. : article non collecté dans la région."),
-      "Score de Fonctionnalité" = "Score de Fonctionnalité des Marchés (SFM/MFS), par cercle et au niveau national (médiane des scores des cercles). Classification provisoire (TdR : publiée après deux cycles pilotes).",
-      "Analyse" = "Analyse descriptive complète de l'ensemble du questionnaire (national et par région).",
-      "Evolution des prix" = if (isTRUE(evo_prix_done)) paste0("Évolution du prix médian de chaque article depuis ", lab_prev, ", pour l'ensemble des marchés et pour chaque cercle (rouge : hausse de plus de 10 % ; orange : 5 à 10 % ; bleu : baisse de 5 % ou plus ; gris : prix de secours dans l'un des deux mois).") else NULL,
-      "prix_cercles" = "Feuille technique : pour chaque cercle et chaque article, nombre de prix, médiane du cercle, prix affiché et sa source (cercle ou prix de secours). Relue le mois suivant pour calculer « Evolution des prix ».",
-      "meb_composition" = "Composition du panier alimentaire par zone du CWG (articles, quantités par personne et par mois, unité du prix) et couverture des prix ce mois-ci.",
-      "meb_analysis" = paste0("MEB au format standard REACH (base HQ), empilé par niveau (admin2 = cercle, admin1, admin0), ménage de ", meb_params$taille_menage, " personnes, en XOF (arrondi à l'unité), euros et dollars US (2 décimales). Panier alimentaire seulement : colonnes non alimentaires et totales vides pour l'instant. Codes P de Bamako recodés vers ceux d'OCHA (ML20/ML2001)."),
-      "mfs_analysis" = "Score de Fonctionnalité des Marchés au format standard REACH, empilé par niveau (admin2 = cercle, admin1, admin0)."
-    )
-
-    ANALYSIS_SHEET_DESCRIPTIONS <- Filter(Negate(is.null), ANALYSIS_SHEET_DESCRIPTIONS)   # « Evolution des prix » : seulement si creee
-    r <- readme_last_row + 1
-    for (nm in names(ANALYSIS_SHEET_DESCRIPTIONS)) {
-      desc <- ANALYSIS_SHEET_DESCRIPTIONS[[nm]]
-      wb_final <- wb_add_data(wb_final, readme_sheet_name, nm, start_row = r, start_col = 1, col_names = FALSE)
-      wb_final <- wb_add_data(wb_final, readme_sheet_name, desc, start_row = r, start_col = 2, col_names = FALSE)
-      wb_final <- wb_add_font(wb_final, readme_sheet_name, dims = wb_dims(rows = r, cols = 1), bold = TRUE)
-      wb_final <- wb_add_cell_style(wb_final, readme_sheet_name, dims = wb_dims(rows = r, cols = 1), vertical = "top")
-      wb_final <- wb_add_cell_style(wb_final, readme_sheet_name, dims = wb_dims(rows = r, cols = 2), vertical = "top", wrap_text = "1")
-      wb_final <- wb_set_row_heights(wb_final, readme_sheet_name, rows = r,
-                                     heights = estimate_wrapped_row_height(desc, col_width_chars = 100))
-      r <- r + 1
-    }
-    cat("  ..OK (", length(ANALYSIS_SHEET_DESCRIPTIONS), " feuilles d'analyse ajoutées à l'index)\n", sep = "")
-    # garde-fous : avertissements de l'analyse (ceux du nettoyage sont deja plus haut dans cette feuille)
-    if (length(GARDE_FOU$avertissements)) {
-      avert_txt <- paste0("- ", unique(GARDE_FOU$avertissements), collapse = "\n")
-      r <- r + 1
-      wb_final <- wb_add_data(wb_final, readme_sheet_name, "Avertissements de l'analyse", start_row = r, start_col = 1, col_names = FALSE)
-      wb_final <- wb_add_data(wb_final, readme_sheet_name, avert_txt, start_row = r, start_col = 2, col_names = FALSE)
-      wb_final <- wb_add_font(wb_final, readme_sheet_name, dims = wb_dims(rows = r, cols = 1), bold = TRUE, color = wb_color(hex = "FFC00000"))
-      wb_final <- wb_add_fill(wb_final, readme_sheet_name, dims = wb_dims(rows = r, cols = 1:2), color = wb_color(hex = "FFFFF2CC"))
-      wb_final <- wb_add_cell_style(wb_final, readme_sheet_name, dims = wb_dims(rows = r, cols = 1), vertical = "top", wrap_text = "1")
-      wb_final <- wb_add_cell_style(wb_final, readme_sheet_name, dims = wb_dims(rows = r, cols = 2), vertical = "top", wrap_text = "1")
-      wb_final <- wb_set_row_heights(wb_final, readme_sheet_name, rows = r,
-                                     heights = estimate_wrapped_row_height(avert_txt, col_width_chars = 100))
-    }
-  } else {
-    cat("  .. tableau \"Contenu\" introuvable dans cette feuille, mise a jour ignoree\n")
+old_rm <- if (is.na(readme_sheet_name)) NULL else tryCatch(wb_to_df(wb_final, sheet = readme_sheet_name, col_names = FALSE), error = function(e) NULL)
+val_rm <- function(lib) {
+  if (is.null(old_rm) || ncol(old_rm) < 2) return(NULL)
+  k <- which(trimws(as.character(old_rm[[1]])) == lib)[1]
+  v <- if (is.na(k)) NA else as.character(old_rm[[2]][k])
+  if (is.na(v) || !nzchar(trimws(v))) NULL else v
+}
+desc_nettoyage <- list()
+if (!is.null(old_rm) && ncol(old_rm) >= 2) {
+  k0 <- which(as.character(old_rm[[1]]) %in% "Onglets")[1]
+  if (!is.na(k0) && k0 < nrow(old_rm)) for (k in (k0 + 1):nrow(old_rm)) {
+    nm <- as.character(old_rm[[1]][k]); ds <- as.character(old_rm[[2]][k])
+    if (!is.na(nm) && nzchar(nm) && !is.na(ds) && nzchar(ds)) desc_nettoyage[[nm]] <- ds
   }
 }
+dates_cycle <- suppressWarnings(as.Date(substr(as.character(clean_data$date), 1, 10)))
+n_panier <- nrow(basket_lines(meb_params, meb_params$zones$cereale[1], meb_params$zones$tubercule[1]))
+methode_analyse <- paste0(
+  "- Marché = cercle. Prix de chaque article : médiane des prix relevés dans le cercle, à partir de ", meb_params$min_prix,
+  " prix ; en dessous, prix de secours (médiane des cercles de la région, puis de la zone du CWG, puis de l'ensemble des marchés). ",
+  "Régions et ensemble des marchés : médiane des médianes des cercles.\n",
+  "- Panier alimentaire du MEB : panier du CWG, dont la céréale et le tubercule de référence changent avec la zone du CWG ; coût = somme (quantité × prix) par personne et par mois, et pour un ménage de ",
+  meb_params$taille_menage, ". Calculé pour un cercle si au moins ", meb_params$min_articles, " des ", n_panier, " articles du panier ont au moins ", meb_params$min_prix,
+  " prix ; ensemble des marchés = médiane des coûts des cercles. Quantités provisoires, en cours de validation par le CWG.\n",
+  "- Score de fonctionnalité des marchés (SFM) : méthode REACH, cinq dimensions notées sur 100 (accessibilité 25, disponibilité 30, abordabilité 15, résilience 20, infrastructures 10), par cercle ; classification provisoire, publiée après deux cycles pilotes.\n",
+  "- Analyse descriptive : toutes les questions, pour l'ensemble des marchés et pour chaque cercle, sans pondération (part des commerçants ayant donné chaque réponse ; médiane ou moyenne pour les valeurs numériques).\n",
+  "- Montants en euros et en dollars US aux taux ci-dessous. Évolution d'un mois à l'autre seulement quand le classeur d'analyse du mois précédent est importé.")
+sections_rm <- readme_sections_nettoyage(
+  collection_start = format(min(dates_cycle, na.rm = TRUE)), collection_end = format(max(dates_cycle, na.rm = TRUE)),
+  admin1_covered = clean_data$admin1_label, admin2_covered = clean_data$admin2_label, partners_covered = character(0),
+  final_survey_count = nrow(clean_data), eur_xrate = EUR_XRATE, usd_xrate = USD_XRATE, methode_analyse = methode_analyse,
+  periode = val_rm("Période de collecte"),
+  partenaires = { p <- val_rm("Partenaires participants"); if (is.null(p)) "Coordonné par REACH avec le Cash Working Group (CWG)." else p },
+  contacts = val_rm(READ_ME_LIB_CONTACTS))
+
+ANALYSIS_SHEET_DESCRIPTIONS <- list(
+  "READ_ME" = "Cette feuille.",
+  "Checklist_Data_Analysis" = "Auto-évaluation des normes minimales, reprise à l'étape d'analyse - remplie automatiquement pour les vérifications que le script peut certifier, le reste à compléter par le réviseur.",
+  "Données nettoyées" = "Copie de clean_data (mêmes données et mise en forme), codes de réponse remplacés par leurs libellés ; colonnes de prix individuels et de prix en euros/dollars masquées (détaillées dans les feuilles de prix et du MEB).",
+  "Coût médian du MEB alimentaire" = paste0("Coût du panier alimentaire du MEB, par cercle, par région et pour l'ensemble des marchés, par personne et pour un ménage de ", meb_params$taille_menage, ", en XOF, euros et dollars US. Le panier dépend de la zone du CWG (céréale et tubercule de référence). Règles de calcul sous le tableau."),
+  "MEB alimentaire par groupe" = "Mêmes lignes, coût par groupe d'aliments (céréales, tubercules, légumineuses, viande, poisson, œufs, lait, légumes, fruits, huile, sucre), en XOF par personne et par mois.",
+  "Evolution du MEB alimentaire" = if (isTRUE(evo_done)) paste0("Évolution du coût par personne depuis ", lab_prev, ", par cercle, par région et pour l'ensemble des marchés.") else NULL,
+  "Prix médian par article" = paste0("Prix médian des 28 articles, par cercle (marché) et pour l'ensemble des marchés (médiane des médianes des cercles avec au moins ", PRIX_ITEM_MIN_OBS, " prix), en XOF par unité standard ; ligne de l'ensemble aussi en euros et en dollars US. Médiane du cercle à partir de ", PRIX_ITEM_MIN_OBS, " prix ; en dessous, prix de secours comme pour le MEB : fond rose = 1 à ", PRIX_ITEM_MIN_OBS - 1, " prix dans le cercle, texte rouge = aucun prix ; n.c. : article non collecté dans la région."),
+  "Evolution des prix" = if (isTRUE(evo_prix_done)) paste0("Évolution du prix médian de chaque article depuis ", lab_prev, ", pour l'ensemble des marchés et pour chaque cercle (rouge : hausse de plus de 10 % ; orange : 5 à 10 % ; bleu : baisse de 5 % ou plus ; gris : prix de secours dans l'un des deux mois).") else NULL,
+  "Score de Fonctionnalité" = "Score de Fonctionnalité des Marchés (SFM), par cercle et pour l'ensemble des marchés (médiane des scores des cercles). Classification provisoire, publiée après deux cycles pilotes.",
+  "Analyse" = "Analyse descriptive de l'ensemble du questionnaire : ensemble des marchés (colonne Total) et une colonne par cercle, rangés par région.",
+  "meb_composition" = paste0("Composition du panier alimentaire par zone du CWG (articles, quantités par personne et par mois, unité du prix) et nombre de cercles de la zone où chaque article a au moins ", meb_params$min_prix, " prix ce mois-ci."),
+  "meb_analysis" = paste0("MEB au format standard REACH, empilé par niveau (admin2 = cercle, admin1, admin0), ménage de ", meb_params$taille_menage, " personnes, en XOF (arrondi à l'unité), euros et dollars US (2 décimales). Panier alimentaire seulement : colonnes non alimentaires et totales vides pour l'instant. Codes de Bamako : ML20 / ML2001."),
+  "mfs_analysis" = "Score de Fonctionnalité des Marchés au format standard REACH, empilé par niveau (admin2 = cercle, admin1, admin0)."
+)
+ANALYSIS_SHEET_DESCRIPTIONS <- Filter(Negate(is.null), ANALYSIS_SHEET_DESCRIPTIONS)
+
+if (!is.na(readme_sheet_name)) wb_final <- wb_remove_worksheet(wb_final, readme_sheet_name)
+RM <- "READ_ME"
+wb_final <- wb_add_worksheet(wb_final, RM)
+feuilles_index <- c(intersect(desired_order, wb_get_sheet_names(wb_final)), setdiff(wb_get_sheet_names(wb_final), desired_order))
+index_rm <- lapply(feuilles_index, function(nm) {
+  d <- if (!is.null(ANALYSIS_SHEET_DESCRIPTIONS[[nm]])) ANALYSIS_SHEET_DESCRIPTIONS[[nm]] else desc_nettoyage[[nm]]
+  c(nm, if (is.null(d)) "" else d)
+})
+rm_titre <- paste0(PAYS, " - Initiative conjointe de suivi des marchés (ICSM / JMMI) - Données nettoyées et analyse mensuelle")
+rm_sous <- paste0("Collecte de données de ", MOIS_AFFICHE, " ", ANNEE)
+cell <- function(r, c) wb_dims(rows = r, cols = c)
+wb_final <- wb_add_data(wb_final, RM, rm_titre, dims = cell(1, 1), col_names = FALSE)
+wb_final <- wb_add_data(wb_final, RM, rm_sous, dims = cell(2, 1), col_names = FALSE)
+for (rr in 1:2) {
+  wb_final <- wb_merge_cells(wb_final, RM, dims = cell(rr, 1:2))
+  wb_final <- wb_add_fill(wb_final, RM, dims = cell(rr, 1:2), color = wb_color(hex = c("FF818183", "FFD1D3D4")[rr]))
+  wb_final <- wb_add_font(wb_final, RM, dims = cell(rr, 1:2), size = 16, bold = TRUE, color = wb_color(hex = c("FFFFFFFF", "FF000000")[rr]))
+  wb_final <- wb_add_cell_style(wb_final, RM, dims = cell(rr, 1:2), horizontal = "center", vertical = "center")
+}
+wb_final <- wb_set_row_heights(wb_final, RM, rows = 1:2, heights = 24)
+r <- 3
+for (s in sections_rm) {
+  wb_final <- wb_add_data(wb_final, RM, s[1], dims = cell(r, 1), col_names = FALSE)
+  wb_final <- wb_add_data(wb_final, RM, s[2], dims = cell(r, 2), col_names = FALSE)
+  wb_final <- wb_add_font(wb_final, RM, dims = cell(r, 1), bold = TRUE)
+  wb_final <- wb_add_cell_style(wb_final, RM, dims = cell(r, 1:2), vertical = "top", wrap_text = "1")
+  wb_final <- wb_set_row_heights(wb_final, RM, rows = r, heights = estimate_wrapped_row_height(s[2], col_width_chars = 100))
+  r <- r + 1
+}
+r <- r + 1
+wb_final <- wb_add_data(wb_final, RM, "Contenu", dims = cell(r, 1), col_names = FALSE)
+wb_final <- wb_merge_cells(wb_final, RM, dims = cell(r, 1:2))
+wb_final <- wb_add_fill(wb_final, RM, dims = cell(r, 1:2), color = wb_color(hex = "FF818183"))
+wb_final <- wb_add_font(wb_final, RM, dims = cell(r, 1:2), size = 12, bold = TRUE, color = wb_color(hex = "FFFFFFFF"))
+wb_final <- wb_add_cell_style(wb_final, RM, dims = cell(r, 1:2), horizontal = "center", vertical = "center")
+r <- r + 1
+wb_final <- wb_add_data(wb_final, RM, t(c("Onglets", "Description")), dims = cell(r, 1:2), col_names = FALSE)
+wb_final <- wb_add_fill(wb_final, RM, dims = cell(r, 1:2), color = wb_color(hex = "FFEE5859"))
+wb_final <- wb_add_font(wb_final, RM, dims = cell(r, 1:2), size = 14, bold = TRUE, color = wb_color(hex = "FFFFFFFF"))
+r <- r + 1
+for (s in index_rm) {
+  wb_final <- wb_add_data(wb_final, RM, s[1], dims = cell(r, 1), col_names = FALSE)
+  wb_final <- wb_add_data(wb_final, RM, s[2], dims = cell(r, 2), col_names = FALSE)
+  wb_final <- wb_add_font(wb_final, RM, dims = cell(r, 1), bold = TRUE)
+  wb_final <- wb_add_cell_style(wb_final, RM, dims = cell(r, 1:2), vertical = "top", wrap_text = "1")
+  wb_final <- wb_set_row_heights(wb_final, RM, rows = r, heights = estimate_wrapped_row_height(s[2], col_width_chars = 100))
+  r <- r + 1
+}
+wb_final <- wb_set_col_widths(wb_final, RM, cols = 1:2, widths = c(38, 100))
+wb_final <- wb_freeze_pane(wb_final, RM, first_active_row = 3)
+cat("  ..OK (", length(sections_rm), " lignes d'introduction, ", length(index_rm), " feuilles dans l'index)\n", sep = "")
 
 ################################################################################
 # ORDRE FINAL DES FEUILLES ET SAUVEGARDE
@@ -1360,15 +1392,7 @@ for (sn in wb_get_sheet_names(wb_final)) {
   wb_final <- set_tab_color(wb_final, sn, hex)
 }
 
-# demande utilisateur : les 2 checklists sont deplacees APRES "Analyse" (etaient juste apres READ_ME)
-desired_order <- c("READ_ME", "Lisez_moi",
-                   "Données nettoyées", "Coût médian du MEB alimentaire", "MEB alimentaire par groupe",
-                   "Détail du MEB alimentaire", "Evolution du MEB alimentaire", "Prix médian par article", "Evolution des prix",
-                   "Score de Fonctionnalité", "Analyse",
-                   "CHECKLIST_Data_Cleaning", "Checklist_Data_Analysis",
-                   "survey", "choices", "raw_data", "clean_data",
-                   "cleaning_log", "deletion_log", "variable_tracker", "prix_cercles",
-                   "meb_composition", "meb_analysis", "mfs_analysis")  # demande utilisateur : toujours en tout dernier
+# ordre des onglets : desired_order, defini avec le READ_ME (plus haut)
 current_sheets <- wb_get_sheet_names(wb_final)
 final_order <- intersect(desired_order, current_sheets)
 final_order <- c(final_order, setdiff(current_sheets, final_order))  # garde-fou : n'oublie aucune feuille
@@ -1378,6 +1402,10 @@ wb_final <- wb_set_order(wb_final, match(final_order, current_sheets))
 # s'ouvre maintenant sur READ_ME, seul onglet selectionne.
 wb_final <- wb_set_active_sheet(wb_final, "READ_ME")
 wb_final <- wb_set_selected(wb_final, "READ_ME")
+# openxlsx2 ecrit l'onglet actif d'apres la position INTERNE de la feuille, pas d'apres l'ordre des onglets fixe par
+# wb_set_order() : READ_ME etant reconstruit (ajoute en dernier), Excel ouvrait mfs_analysis groupe avec READ_ME.
+# L'onglet actif est donc remis a la position de READ_ME dans l'ordre affiche.
+wb_final$workbook$bookViews <- gsub('activeTab="[0-9]+"', paste0('activeTab="', match("READ_ME", final_order) - 1L, '"'), wb_final$workbook$bookViews)
 
 output_dir <- Sys.getenv("output_dir")
 if (!dir.exists(output_dir)) dir.create(output_dir, recursive = TRUE)
@@ -1430,7 +1458,6 @@ tryCatch({
     n_meb_ok = sum(!is.na(meb_res$cercles$meb_food_personne)), n_meb_prudence = sum(meb_res$cercles$statut == "prudence"),
     n_meb_insuff = sum(meb_res$cercles$statut %in% c("insuffisant", "non_calcule")),
     min_articles = meb_params$min_articles, min_prix = meb_params$min_prix, objectif_prix = meb_params$objectif_prix,
-    zones = meb_res$zones %>% transmute(zone = zone_cwg, cereale = lbl_item(cereale), tubercule = lbl_item(tubercule), cout = meb_food_personne, etat = unname(etat_fr[statut])),
     regions = meb_res$regions %>% transmute(admin1_code, region = admin1_label, zone = zone_cwg, n_cercles = n_unites, cout = meb_food_personne, etat = unname(etat_fr[statut])),
     carte = carte_reg,
     evo = if (isTRUE(evo_prix_done)) setNames(evo_prix_nat, c("article", "unite", "prec", "cur", "evolution")) else NULL,

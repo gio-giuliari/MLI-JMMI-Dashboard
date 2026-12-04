@@ -2147,32 +2147,12 @@ write_read_me_sheet <- function(wb, assessment_month_label, assessment_year, col
   # (REACH_CAR_JMMI_Analyse_Avril-2026), il n'a pas ete invente pour ce README. La couverture
   # geographique et la liste des partenaires, elles, sont calculees depuis les donnees reellement
   # collectees ce cycle (admin1_covered/admin2_covered/partners_covered), pas codees en dur.
-  # Mali : texte tire des termes de reference ICSM Mali 2026 (TDR_ICSM_Mali_2026_v2) et de la note
-  # « ICSM Mali 2026 - panier de reference et outil de collecte ». Couverture et partenaires : calcules
-  # depuis les donnees du cycle.
-  sections <- list(
-    c("Contexte du projet",
-      "Initiative conjointe de suivi des marchés (ICSM / JMMI) au Mali, conduite par REACH avec le Cash Working Group (CWG) : suivi mensuel des prix, de la disponibilité des articles du panier de dépenses minimum (MEB) du CWG et du fonctionnement des marchés, pour informer les programmes de transferts monétaires."),
-    c("Objectif général",
-      "Fournir aux acteurs humanitaires des informations à jour sur les prix à la consommation, la disponibilité des produits essentiels, le coût du panier alimentaire du MEB par cercle, région et zone du CWG, et le fonctionnement des marchés évalués, afin d'orienter la réponse, notamment sous forme de transferts monétaires."),
-    c("Méthodologie de l'ICSM (collecte)",
-      "Échantillonnage raisonné : le marché principal du chef-lieu de chaque cercle couvert (40 cercles au premier cycle 2026) ; entretiens avec des commerçants via Kobo, au moins 4 prix par article et par marché. Collecte mensuelle, du 1er au 15 du mois. Résultats indicatifs, non représentatifs de l'ensemble des marchés du pays."),
-    c("Période de collecte", paste0(collection_start, " au ", collection_end)),
-    c("Couverture géographique", paste0(
-      "Régions couvertes : ", paste(sort(unique(admin1_covered)), collapse=", "),
-      " | Cercles couverts : ", paste(sort(unique(admin2_covered)), collapse=", "))),
-    c("Nombre final d'enquêtes", as.character(final_survey_count)),
-    c(XRATE_README_LABELS[["eur"]], as.character(eur_xrate)),
-    c(XRATE_README_LABELS[["usd"]], as.character(usd_xrate)),
-    c("Source des taux de change", paste0(XRATE_SOURCE, " ; EUR : parité fixe du franc CFA. Prix en euros et en dollars : colonnes <article>_price_eur_xrate_official et <article>_price_usd_xrate_official.")),
-    c("Partenaires participants", paste0(
-      "Coordonné par REACH avec le Cash Working Group (CWG) ; collecte de terrain assurée ce cycle par : ",
-      paste(sort(unique(partners_covered)), collapse=", "), ".")),
-    c("Processus de nettoyage des données", "Voir la feuille CHECKLIST_Data_Cleaning."),
-    c("Contacts (Nom - poste - adresse e-mail)", "Équipe REACH Mali (à compléter)")
-  )
-  # garde-fous : avertissements emis pendant le nettoyage (voir avertir() dans scripts/parametres_mli.R)
-  if (length(avertissements)) sections <- c(sections, list(c("Avertissements du nettoyage", paste0("- ", avertissements, collapse = "\n"))))
+  # Mali : texte tire des termes de reference ICSM Mali 2026 et du DAP 2026 (constantes READ_ME_* de
+  # scripts/parametres_mli.R, communes avec le classeur d'analyse). Couverture et partenaires : calcules depuis les
+  # donnees du cycle. Ni avertissements du nettoyage (affiches dans le tableau de bord), ni source des taux de change
+  # (demande utilisateur, 04/12/2026).
+  sections <- readme_sections_nettoyage(collection_start, collection_end, admin1_covered, admin2_covered,
+                                        partners_covered, final_survey_count, eur_xrate, usd_xrate)
 
   r <- 3
   for (s in sections) {
@@ -2181,10 +2161,6 @@ write_read_me_sheet <- function(wb, assessment_month_label, assessment_year, col
     addStyle(wb, sheet, rows = r, cols = 1, style = createStyle(textDecoration = "bold", valign = "top", wrapText = TRUE))
     addStyle(wb, sheet, rows = r, cols = 2, style = createStyle(valign = "top", wrapText = TRUE))
     setRowHeights(wb, sheet, rows = r, heights = estimate_wrapped_row_height(s[2], col_width_chars = 100))
-    if (identical(s[1], "Avertissements du nettoyage")) {   # garde-fous : meme mise en evidence que dans l'analyse
-      addStyle(wb, sheet, rows = r, cols = 1, style = createStyle(textDecoration = "bold", valign = "top", wrapText = TRUE, fontColour = "#C00000", fgFill = "#FFF2CC"))
-      addStyle(wb, sheet, rows = r, cols = 2, style = createStyle(valign = "top", wrapText = TRUE, fgFill = "#FFF2CC"))
-    }
     r <- r + 1
   }
 

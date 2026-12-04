@@ -5,7 +5,7 @@ Maintainer's manual: how each result is calculated, how it was verified, guardra
 Shiny dashboard for the monthly **ICSM / JMMI (Initiative conjointe de suivi des marchés)** data pipeline of REACH Mali. It is adapted from the REACH Central African Republic JMMI dashboard (`../../02.RCA-JMMI-Dashboard`) and keeps that dashboard's interface and its four modes:
 - daily monitoring during collection;
 - two-pass data cleaning, with every price also converted to EUR and USD;
-- the monthly analysis: median prices, the **food MEB costed by CWG zone**, the Market Functionality Score (MFS) and a descriptive analysis of the whole questionnaire.
+- the monthly analysis: median prices, the **food MEB** (basket set by CWG zone, costed per cercle and region), the Market Functionality Score (MFS) and a descriptive analysis of the whole questionnaire by cercle.
 
 Users do not need R. They upload Excel files in the browser, click **Lancer**, and download the resulting workbook.
 
@@ -115,25 +115,22 @@ Before counting, duplicates are counted once, non-consent interviews are exclude
 
 | Sheet | Content |
 |---|---|
-| READ_ME | Context, period, coverage, rates, index of sheets, warnings of the cleaning and of the analysis |
+| READ_ME | Rebuilt by the analysis: context, general and specific objectives, research questions, collection, cleaning and analysis methods, limits (text from the ToR and the DAP, constants `READ_ME_*` in `scripts/parametres_mli.R`), then period, coverage, number of interviews, EUR/USD rates, partners, contacts and the index of every sheet in tab order. No warnings (they stay in the app) and no rate source |
 | Données nettoyées | `clean_data` with choice labels; individual prices and EUR/USD columns hidden |
-| **Coût médian du MEB alimentaire** | Food MEB by cercle, region, CWG zone and national, per person and per household of 5, in XOF/EUR/USD. Column "Articles avec au moins 3 prix" (e.g. 11/13): red = not calculated (insufficient data), amber = to interpret with caution. Note per row on fallback prices. Calculation rules under the table |
+| **Coût médian du MEB alimentaire** | Food MEB by cercle, region and national (no CWG-zone level, as in CAR), per person and per household of 5, in XOF/EUR/USD. Column "Articles avec au moins 3 prix" (e.g. 11/13): red = not calculated (insufficient data), amber = to interpret with caution. The Note of each row lists the items on a fallback price, with their number of prices and source. Calculation rules under the table, with no reference to documents outside the workbook |
 | MEB alimentaire par groupe | Same rows, cost by food group (XOF per person) |
-| Détail du MEB alimentaire | Per cercle × item: quantity, number of prices, the cercle median (shown even when unused), price used and its source (cercle / région / zone du CWG / national), cost |
-| Evolution du MEB alimentaire | Change in cost per person since the previous month's analysis workbook (if uploaded) |
+| Evolution du MEB alimentaire | **Only when last month's analysis workbook is uploaded and accepted.** Change in cost per person, by cercle, region and national |
 | Prix médian par article | 28 items by cercle + national (median of cercle medians with at least 3 prices); national row also in EUR and USD. Cercle median from 3 prices; below that, the MEB's fallback price: pink = 1–2 prices · red text = no price · "n.c.": not collected in that region |
-| Evolution des prix | **Only when last month's analysis workbook is uploaded.** Change of each item's median price, for the whole market set (table) and for each cercle (grid). Colours: red = rise > 10 %, orange = 5–10 %, blue = fall ≥ 5 %, grey = fallback price in either month (unreliable) |
-| Score de Fonctionnalité | MFS by cercle + national, classification marked *provisoire* (ToR: published after two pilot cycles) |
-| Analyse | Descriptive analysis of the whole questionnaire, national and by region: share of each answer (0–1) with N; for prices, the median of **all individual prices** (see section 2.3) |
-| prix_cercles | Technical: per cercle × item, number of prices, cercle median, price shown and its source (cercle or fallback). Read the following month by "Evolution des prix", so fallbacks are known in both months |
-| meb_composition | Food basket by CWG zone, with this month's price coverage |
+| Evolution des prix | **Only when last month's analysis workbook is uploaded.** Change of each item's median price, for the whole market set (table) and for each cercle (grid). Colours: red = rise > 10 %, orange = 5–10 %, blue = fall ≥ 5 %, grey = fallback price in either month (unreliable). Last month's prices and fallbacks are read from its "Prix médian par article" sheet (fallbacks = red text, read from the cell styles) |
+| Score de Fonctionnalité | MFS by cercle + national, classification marked *provisoire* (published after two pilot cycles) |
+| Analyse | Descriptive analysis of the whole questionnaire: a Total column and **one column per cercle**, sorted by region, header "Cercle (Région)"; first three columns frozen. Share of each answer (0–1) with N; for prices, the median of **all individual prices** (see section 2.3) |
+| meb_composition | Food basket by CWG zone (items, quantities, price unit), with this month's price coverage; no source column |
 | meb_analysis / mfs_analysis | HQ database format: admin2 = cercle, admin1, admin0. Bamako recoded to OCHA P-codes `ML20` / `ML2001`. MEB = food basket for a household of 5 (non-food and total columns empty for now) |
 
 **Monthly synthesis page.** The analysis also writes `REACH_MLI_Synthese_ICSM_<Mois>-<Année>.html`, a one-page French summary to share internally, downloaded with a second button after the analysis. It is built by `scripts/synthese.R`, with inline SVG charts and no extra package.
 - **Content:**
   - key figures: national food MEB per person and per household in XOF/EUR/USD, interviews kept and deleted, cercles covered out of 40, cercles with an MEB, national MFS class;
-  - bar chart of the MEB by CWG zone;
-  - region map, coloured by cost against the whole market set: blue more than 10 % below, grey ± 10 %, red more than 10 % above, hatched "not calculated";
+  - region map of the food MEB on a **colour-intensity scale**: one blue hue, light = cheaper to dark = dearer, five classes (quintiles of the calculated regions, rounded limits shown under the map, with a marker for the whole market set); hatched = assessed but not calculated; light grey = no cercle assessed. The table beside it ranks the regions with their gap to the whole market set;
   - the five biggest price rises and falls, only with a previous month;
   - cercles to watch;
   - MFS classes (same colours as the workbook) and pillar medians;
@@ -157,29 +154,29 @@ The methodology HTML is the reference for users; this section summarises the rul
   2. the same median for the CWG zone;
   3. the same median for the whole country.
   - CAR uses the national median directly. Mali keeps the region and zone steps because Kidal and the north price differently.
-  - The unused local median stays visible in the Détail sheet.
-- **Region, CWG zone and national prices** = median of the cercle medians of cercles with at least 3 prices, so each market counts once whatever the number of vendors interviewed.
+  - The Note column of the MEB sheet lists each item on a fallback price, with its number of prices and source.
+- **Region and national prices** (and the CWG-zone fallback) = median of the cercle medians of cercles with at least 3 prices, so each market counts once whatever the number of vendors interviewed.
 
-### 2.2 Food MEB by CWG zone
+### 2.2 Food MEB
 The CWG Mali MEB varies by **old region (9 CWG zones)**: only the reference cereal changes, plus the tuber in Sikasso. Each of the 20 regions of the tool is attached to its old region (`zones_cwg` sheet).
 - **Basket:** quantities per person per month from *Panier minimal v2* (2,142 kcal/day, quantities as bought). Meat and fish follow a **60:40 split by value** (4:1 by weight): 7.25 kg beef and 1.81 kg smoked fish, the same everywhere, urban or rural.
 - **Cercle cost** = Σ quantity × cercle price, with the cercle's zone basket; household = cost per person × 5 (MSNA 2026 median).
-- **Items without 3 prices** take the fallback price (section 2.1). The source is shown in the Note column and in the Détail sheet.
+- **Items without 3 prices** take the fallback price (section 2.1). The item and its source are shown in the Note column.
 - **Data sufficiency (CAR rule).** CAR calculates a food basket only if at least 6 of its 9 items are measured locally. Scaled to Mali's 13-item basket:
   - **9 or more** of the 13 items measured locally: the cercle's MEB is calculated;
   - **fewer than 9:** the cost is left empty and the Note says "données insuffisantes";
   - **9 or 10 items**, or more than 25 % of the value from fallback prices: the cost is shown "à interpréter avec prudence".
   - Thresholds: `min_articles_locaux`, `max_articles_prudence` and `seuil_part_prix_empruntes` in the parameter workbook.
-- **Regions and zones:** the same basket, priced with the median of cercle medians of cercles with at least 3 prices, and the same sufficiency rule (the CWG also costs each region with a regional price).
+- **Regions:** the same basket, priced with the median of cercle medians of the region's cercles with at least 3 prices, and the same sufficiency rule. **No zone-level cost** is shown (removed on 4 December 2026, as in CAR): the zone only sets the cereal and tuber of the basket and serves as a fallback price. `calculate_meb_alimentaire()` still returns `zones` (unused in the outputs).
 - **National:** the median of the **calculated** cercle costs, because the baskets differ by zone. The national note names the cercles left out.
 - **Kidal:** semolina is collected in all four cercles of the Kidal region (tool v11.1), which is exactly the CWG Kidal zone.
 - **Non-food basket:** **not computed yet**; it needs more analysis with the CWG. The parameter workbook already accepts non-food rows (`secteur` column).
 
 ### 2.3 Descriptive analysis ("Analyse" sheet)
-`analysistools::create_analysis` on all questions except per-item unit/tas/conversion fields, nationally and by region, without weights (purposive sample).
+`analysistools::create_analysis` on all questions except per-item unit/tas/conversion fields, for all markets and **by cercle** (`group_var = "admin2_label"`, as CAR uses its sous-préfecture), without weights (purposive sample). Columns are ordered by region (`group_order` / `group_labels` arguments added to `format_analysis_results()`); two cercles with the same name in different regions would share a column, and the analysis warns if that happens.
 - Shares are computed over the vendors who answered.
 - "Ne sait pas" / "préfère ne pas répondre" rows are hidden but stay in the denominator.
-- **Prices in this sheet are the median of all individual prices** of the region or the country, a descriptive statistic. The official prices ("Prix médian par article", MEB) are the median of cercle medians, so the two can differ.
+- **Prices in this sheet are the median of all individual prices** of the cercle or of all markets, a descriptive statistic. The official prices ("Prix médian par article", MEB) are the median of cercle medians (and, below 3 prices, a fallback price), so the two can differ.
 
 ### 2.4 Market Functionality Score
 REACH standard method (IMPACT guidance v4, Nov 2023). The score is computed by cercle on consenting interviews.
@@ -218,7 +215,7 @@ Each national pillar and the national total are separate medians over the cercle
     evaluation_xlsform.R     vectorised XLSForm (XPath) evaluator: recomputes the calculate chain of each price
     meb_mli.R                food MEB by CWG zone (calculation)
     analyse_feuilles_meb.R   MEB sheets of the analysis workbook
-    evolution_prix.R         prix_cercles sheet and, with last month's workbook, "Evolution des prix"
+    evolution_prix.R         "Evolution des prix" (with last month's workbook: prices and fallbacks read from its "Prix médian par article")
     synthese.R               monthly synthesis page (HTML, inline SVG charts and region map)
     suivi_qualite.R          daily monitoring: "Manques_a_combler" and "Enqueteurs" sheets
     mfs.R                    Market Functionality Score (choice codes declared at the top)
@@ -336,7 +333,7 @@ Measured on a laptop, 3 December 2026. The app shows the same figures as its est
 - **The speed-up** (section 9) gives one survey design per question and shares the questions among 6 R processes. With fewer cores, or `PROCESSUS_ANALYSE <- 1`, the descriptive part takes about 10 minutes.
 - **On shinyapps.io**, the gain depends on the cores of the instance; keep the browser tab open during the analysis.
 
-Times vary a lot with the machine's load. Earlier on 4 December 2026, with the old sample, on the same laptop, one full test took 13 s, 26 s, 32 s and 5 min 5 s; a few hours later, the same analysis took 11–12 minutes. The analysis is mostly a fixed cost: the descriptive "Analyse" sheet (about 210 questions × national + 17 regions) depends more on the number of questions and regions than on the number of interviews. All measurements are in `DUREES_EXECUTION.md`.
+Times vary a lot with the machine's load. Earlier on 4 December 2026, with the old sample, on the same laptop, one full test took 13 s, 26 s, 32 s and 5 min 5 s; a few hours later, the same analysis took 11–12 minutes. The analysis is mostly a fixed cost: the descriptive "Analyse" sheet (about 210 questions × all markets + 40 cercles since the evening of 4 December 2026; it was 17 regions before, about 5 minutes) depends more on the number of questions and cercles than on the number of interviews. By cercle, the analysis took 151–164 s on a quiet laptop and 443–457 s on a busy one (951 interviews, 6 processes), close to the by-region times. All measurements are in `DUREES_EXECUTION.md`.
 
 ### Deploy to shinyapps.io
 **Parallel processes on the server:** the analysis splits its questions among up to 6 R processes (forks on Linux).
@@ -358,11 +355,11 @@ On 4 December 2026, the sample outputs were checked against a recalculation writ
 
 | Result | What was recomputed from `clean_data` and the parameter workbook | Outcome |
 |---|---|---|
-| Food MEB | Cost of the 40 cercles (sufficiency rule included), 17 regions, 9 CWG zones and national; household and EUR/USD values; `meb_analysis` | identical (largest difference 4×10⁻¹¹ XOF). 39 cercles calculated, Fangasso "données insuffisantes" (7/13), Markala "prudence" (10/13); 1 region not calculated (San, whose only cercle is Fangasso); national 52,257 XOF per person over 39 cercles |
-| MEB detail | Price used, source of the price, number of prices and quantity for each of the 520 cercle × item lines | identical (508 cercle prices, 6 from the region, 6 from the zone; "cercle" exactly when there are at least 3 prices) |
+| Food MEB | Cost of the 40 cercles (sufficiency rule included), 17 regions and national; household and EUR/USD values; `meb_analysis` | identical (largest difference 4×10⁻¹¹ XOF). 39 cercles calculated, Fangasso "données insuffisantes" (7/13), Markala "prudence" (10/13); 1 region not calculated (San, whose only cercle is Fangasso); national 52,257 XOF per person over 39 cercles |
+| MEB Note column | Every item on a fallback price (fewer than 3 prices in the cercle) is listed with its source, and no other | identical (520 cercle × item lines: 508 cercle prices, 6 from the region, 6 from the zone) |
 | Median prices | All 1,120 cercle × item cells of "Prix médian par article" (cercle median from 3 prices, fallback price below, "n.c." outside the collection regions) and the national row | identical |
 | MFS | 5 pillars, total and classification of the 40 cercles, compared with `calculate_mfs()` and with the rounded sheets; national row; `mfs_analysis` | identical (differences below 10⁻¹⁴) |
-| Descriptive analysis | 213 questions: every answer share (21,942 values) and every N, national and for the 17 regions; the 487 price medians | identical |
+| Descriptive analysis | 213 questions: every answer share (49,979 values) and every N, for all markets and the 40 cercles (one column each); the 1,111 price medians | identical |
 
 The cleaning was tested with 19 **planted errors** (`tests/erreurs_plantees.csv`) and a review workbook filled as the field team would (`tests/simuler_classeur_rempli.R`):
 - **Pass 1:** all 11 errors that must be caught were flagged: 6 prices (×10, ×100, ÷10, unit weight ÷10, a high true price, a price in an interview to reject), 999 days of stock, ages 99 and 95, 200 days of rice stock, and the duplicated interview.
@@ -386,7 +383,7 @@ On the simulated data, every cercle comes out as "Problèmes graves" (30) or "Ma
 ## 7. Guardrails
 A test agent ran 85 misuse scenarios against the dashboard on 3 December 2026 (wrong files, edited exports, half-filled review workbooks, absurd exchange rates, wrong previous month…). 41 gave a silently wrong result or a crash; the checks below were added in response. They have two levels:
 - **Block:** the run stops and the red box shows *what is wrong* and *what to do*. Code: `arret_garde_fou()` in `scripts/parametres_mli.R`, shown by `diagnose_error()` in `app.R`.
-- **Warn:** the run finishes. The warning appears in a yellow box under "Succès" and in the READ_ME of the output workbook ("Avertissements du nettoyage" / "Avertissements de l'analyse"). Code: `avertir()` in `scripts/parametres_mli.R`.
+- **Warn:** the run finishes. The warning appears in a yellow box under "Succès" and in the step's log; it is no longer written to the workbook's READ_ME (user request, 4 December 2026). Code: `avertir()` in `scripts/parametres_mli.R`.
 
 | Where | Blocks | Warns |
 |---|---|---|
@@ -396,7 +393,7 @@ A test agent ran 85 misuse scenarios against the dashboard on 3 December 2026 (w
 | Raw export: cleaning blocks, daily monitoring warns | admin codes unknown to the tool; text in numeric columns ("1 500"); dates more than 31 days in the future or older than last year; more than 5 % of interviews outside the main month | price columns that differ between export and tool (old tool version) |
 | Daily monitoring | no interview with consent | duplicates (counted once); non-consent interviews (excluded) |
 | Finale | review workbook missing a sheet; export not the one used for "Pour suivi" (uuids in either direction); rows without a decision; "Corriger" with no value; thousands separator in a correction ("1.500"); 0 interviews left; price ≤ 0 or 10× outside the item bounds after cleaning | non-consent interviews removed (logged in `deletion_log`); prices outside the usual bounds |
-| Analysis | — | dates from several months (if the dataset was edited by hand); rates missing or doubtful in READ_ME; a cercle's food MEB above 3× or below ⅓ of the median cercle; cercle with no MEB; previous-month workbook unusable, of the same or a later month (no comparison, reason written in the Evolution sheet), different from the typed name, or more than one month earlier |
+| Analysis | — | dates from several months (if the dataset was edited by hand); rates missing or doubtful in READ_ME; a cercle's food MEB above 3× or below ⅓ of the median cercle; cercle with no MEB; previous-month workbook unusable, of the same or a later month (no comparison and no Evolution sheets), different from the typed name, or more than one month earlier |
 
 Thresholds are constants in the guardrail section of `scripts/parametres_mli.R`: `TAUX_USD_LIMITES`, `TAUX_USD_PLAUSIBLE`, `FACTEUR_PRIX_IMPOSSIBLE`, `PART_MAX_HORS_MOIS`, `JOURS_FUTUR_MAX`, `FACTEUR_ECART_MEB`.
 
@@ -432,7 +429,7 @@ Thresholds are constants in the guardrail section of `scripts/parametres_mli.R`:
 | Price recomputation | translator for `${}`, `div`, `=`, `if` only | full XPath subset (`selected`, `and/or`, nested `if`, `''`…) over the whole calculate chain |
 | "Ne sait pas" | -999 flagged for manual review | -999 blanked automatically and logged |
 | Price bounds | 20,000 XAF for every item | per-item bounds (parameter workbook) |
-| Basket | PMAS: one national basket (GTTM 2018), costed per commune | **food MEB by CWG zone** (cereal/tuber by zone), costed per cercle; region, zone and national levels; non-food pending |
+| Basket | PMAS: one national basket (GTTM 2018), costed per commune | **food MEB by CWG zone** (cereal/tuber by zone), costed per cercle; region and national levels (no zone level, as in CAR); non-food pending |
 | Data sufficiency | item local from 3 prices (beef: 1); otherwise national median of market medians; food basket if ≥ 6/9 items local, total if ≥ 12/17 | same rule: item local from 3 prices (per-item override possible, none set); fallback region → CWG zone → national; food MEB if ≥ 9/13 items local, "prudence" at 9–10 or > 25 % fallback value; collection target 4 (ToR) kept in daily monitoring |
 | MFS codes | CAR codes, 4 supplier categories | Mali codes (`nsp`, `nspr`, `largement_disponible`…), AC.3 as multiple choice, 10 supplier categories, code check in the log |
 | MFS maximums | 3 × all items / all categories, in every market | 3 × items / categories asked in the cercle |
@@ -471,6 +468,6 @@ Thresholds are constants in the guardrail section of `scripts/parametres_mli.R`:
 - **Parameters still provisional:** price bounds, the fish quantity (implied 4:1 weight ratio until real smoked-fish prices are collected), and the non-food basket (not computed). On the sample, the national food MEB (52,257 XOF per person) is close to 4× the CWG 2023 value (13,225 XOF), because of the basket's composition: beef alone is close to 40 % of the cost. It must not be published as an MEB before CWG validation.
 - **Two kinds of price medians:** the "Analyse" sheet gives the median of all individual prices, while the price and MEB sheets use the median of cercle medians (section 2.3).
 - **National MFS row:** pillars and total are separate medians over the cercles, so they do not add up.
-- **Run time:** the monthly analysis is the longest step: about 4–5 minutes on a laptop with 6 processes, mostly the descriptive "Analyse" sheet, and about 13 minutes on a single process. Update the timer estimate (`DUREE_ETAPES`, `FACTEUR_DUREE_SERVEUR`) after the first real month on the server. On shinyapps.io, keep the browser tab open during the run.
+- **Run time:** the monthly analysis is the longest step: 3–8 minutes on a laptop with 6 processes depending on its load, mostly the descriptive "Analyse" sheet (one column per cercle), and roughly three times longer on a single process. Update the timer estimate (`DUREE_ETAPES`, `FACTEUR_DUREE_SERVEUR`) after the first real month on the server. On shinyapps.io, keep the browser tab open during the run.
 - **Workbook size:** "Données nettoyées" is written as text cells; the analysis workbook is about 7 MB for 1,000 interviews and 20 MB for 3,000 (same as CAR).
 - **Unanswered follow-up questions** (e.g. "which country?", N = 0) appear in the "Analyse" sheet as a heading with no figures.

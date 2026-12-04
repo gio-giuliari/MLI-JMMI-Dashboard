@@ -15,7 +15,7 @@ Tant que le tableau de bord n'est pas publié en ligne :
 | Pendant la collecte (chaque jour) | Suivi quotidien | Export Kobo (.xlsx) + outil Kobo | `MLI_ICSM_<mois>_maj_quotidienne_….xlsx`, avec notamment : **Manques_a_combler** (où relever encore des prix, cercle par cercle), **Nombre_Prix** (rouge = aucun prix ; orange = 1 ou 2 prix, pas assez pour le MEB ; jaune = 3 prix, sous l'objectif de 4 : continuer la collecte), prix médians, **Enqueteurs** (points à vérifier par enquêteur) |
 | Fin de la collecte | Nettoyage → Pour suivi | Export Kobo + outil Kobo | `MLI_ICSM_<mois>_suivi_a_verifier_….xlsx`, à remplir par l'équipe de suivi |
 | Après la revue | Nettoyage → Finale | Export Kobo + outil Kobo + classeur « suivi à vérifier » **rempli** ; vérifier les taux EUR et USD | `REACH_MLI_Dataset_ICSM_<Mois>-<Année>.xlsx` (données nettoyées, prix en euros et en dollars) |
-| Ensuite | Analyse mensuelle | Classeur « Finale » (+ classeur d'analyse du mois précédent, facultatif) | `REACH_MLI_Analyse_ICSM_<Mois>-<Année>.xlsx` (prix médians, coût du panier alimentaire du MEB, score de fonctionnalité, analyse descriptive ; avec le mois précédent : évolution du MEB et **évolution des prix**) et la **page de synthèse** `REACH_MLI_Synthese_ICSM_<Mois>-<Année>.html` (second bouton de téléchargement) |
+| Ensuite | Analyse mensuelle | Classeur « Finale » (+ classeur d'analyse du mois précédent, facultatif) | `REACH_MLI_Analyse_ICSM_<Mois>-<Année>.xlsx` (prix médians, coût du panier alimentaire du MEB, score de fonctionnalité, analyse descriptive par cercle ; seulement avec le mois précédent : évolution du MEB et **évolution des prix**) et la **page de synthèse** `REACH_MLI_Synthese_ICSM_<Mois>-<Année>.html` (second bouton de téléchargement ; carte du MEB par région, du bleu clair au bleu foncé selon le coût) |
 
 ## Pendant la collecte : le suivi quotidien
 - **Manques_a_combler** (premier onglet) : une ligne par cercle évalué. Elle indique :
@@ -45,7 +45,7 @@ Le fichier est prêt quand le bouton **Télécharger le fichier** apparaît. La 
 Durées mesurées sur un ordinateur portable pour 1 000 entretiens :
 - suivi : environ 20 secondes ;
 - nettoyage : environ 1 min 30 (Pour suivi), puis 2 min 20 (Finale) ;
-- analyse : environ 5 minutes (jusqu'à 13 minutes sur un ordinateur avec peu de cœurs).
+- analyse : 3 à 8 minutes selon la charge de l'ordinateur (nettement plus sur un ordinateur avec peu de cœurs).
 
 Le détail des durées (3 000 entretiens, cycle mensuel complet) est dans `DUREES_EXECUTION.md`.
 
@@ -91,14 +91,14 @@ Les valeurs -999 (« ne sait pas ») et les réponses du type « RAS » sont mis
 
 ## Ce qu'il faut savoir sur le panier alimentaire du MEB
 - **Composition par zone :** le panier dépend de la zone du CWG (ancienne région). Seules la céréale et le tubercule changent : mil, maïs et pomme de terre à Sikasso, riz, ou semoule à Kidal.
-- **Calcul :** le coût est calculé par cercle (marché), puis par région, par zone du CWG et au niveau national. Il est donné par personne et pour un ménage de 5 personnes.
-- **Assez de prix ?** Comme pour la RCA :
+- **Calcul :** le coût est calculé par cercle (marché), par région et pour l'ensemble des marchés, comme pour la RCA (pas de total par zone du CWG). Il est donné par personne et pour un ménage de 5 personnes. La colonne Note indique, pour chaque cercle, les articles payés au prix de secours.
+- **Assez de prix ?**
   - un article compte dans un cercle à partir de **3 prix** ; en dessous, il prend le prix de la région, sinon de la zone du CWG, sinon du pays ;
   - le MEB d'un cercle n'est calculé que si **au moins 9 des 13 articles** de son panier ont 3 prix ; sinon la case reste vide (« données insuffisantes », en rouge) ;
   - avec 9 ou 10 articles, le coût est « à interpréter avec prudence » (en ambre).
 
   D'où l'importance de viser 4 prix par article et par marché pendant la collecte (suivi quotidien).
-- **Valeurs provisoires :** les quantités ne sont pas encore validées par le CWG. Les coûts sont nettement plus élevés que le MEB du CWG de 2023 ; ne pas les publier avant validation.
+- **Valeurs provisoires :** les quantités ne sont pas encore validées par le CWG : ne pas publier ces coûts comme MEB avant validation.
 - **Méthode complète :** bouton « Télécharger la méthodologie » du tableau de bord.
 
 ## En cas d'erreur
@@ -119,6 +119,6 @@ Le traitement a abouti, mais un point est à vérifier avant d'utiliser le fichi
 - coût du panier d'un cercle très éloigné des autres ;
 - classeur du mois précédent inutilisable ou du même mois.
 
-Ces avertissements sont aussi écrits dans l'onglet READ_ME du classeur produit.
+Ces avertissements restent dans le tableau de bord et dans le journal d'exécution ; ils ne sont pas écrits dans le classeur. Notez-les avant de partager le fichier.
 
 Le résultat affiché disparaît dès que vous changez d'étape ou de fichier : relancez pour obtenir le nouveau fichier.
