@@ -249,7 +249,7 @@ Each national pillar and the national total are separate medians over the cercle
     DUREES_EXECUTION.md      measured run times (French)
     img/                     screenshots used by the README
   README.md                  overview and quick start
-  mli_jmmi_dashboard.Rproj, .gitignore
+  MLI_JMMI_Dashboard.Rproj, .gitignore
 ```
 
 `ressources/MLI_parametres_meb.xlsx` was first built by `06.scripts/MLI_dashboard_parametres_meb.R` (project folder, outside the dashboard) from *JMMI I Mali I Panier minimal v2.xlsx*. Since then it is edited by hand when the CWG decides a change; note each change in its `journal` sheet.
@@ -310,7 +310,7 @@ devtools::install_github("impact-initiatives/presentresults")
 ```
 
 ### Run locally
-Open `mli_jmmi_dashboard.Rproj` and run `shiny::runApp()`.
+Open `MLI_JMMI_Dashboard.Rproj` and run `shiny::runApp()`.
 
 ### Test without the interface
 ```

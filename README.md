@@ -1,6 +1,6 @@
-# ICSM Mali – JMMI dashboard
+# MLI_JMMI_Dashboard
 
-R Shiny dashboard for the monthly **Initiative conjointe de suivi des marchés (ICSM / JMMI)** of REACH Mali. Field and assessment teams upload Kobo exports in the browser, click **Lancer**, and download formatted Excel workbooks. No R knowledge is needed to use it.
+**ICSM Mali – JMMI dashboard.** R Shiny dashboard for the monthly **Initiative conjointe de suivi des marchés (ICSM / JMMI)** of REACH Mali. Field and assessment teams upload Kobo exports in the browser, click **Lancer**, and download formatted Excel workbooks. No R knowledge is needed to use it.
 
 It covers the whole monthly cycle:
 - daily monitoring during collection;
@@ -68,7 +68,7 @@ devtools::install_github("impact-initiatives/analysistools")
 devtools::install_github("impact-initiatives/presentresults")
 ```
 
-**Run the app:** open `mli_jmmi_dashboard.Rproj`, then
+**Run the app:** open `MLI_JMMI_Dashboard.Rproj`, then
 
 ```r
 shiny::runApp()

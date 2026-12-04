@@ -5,7 +5,7 @@ Le tableau de bord traite les données de l'ICSM sans écrire de code. Vous impo
 ## Lancer le tableau de bord sur un ordinateur
 Tant que le tableau de bord n'est pas publié en ligne :
 1. Installez R (version 4.3 ou plus récente) et RStudio, puis installez les packages listés dans `README.md`. C'est à faire une seule fois.
-2. Ouvrez `mli_jmmi_dashboard.Rproj` dans RStudio.
+2. Ouvrez `MLI_JMMI_Dashboard.Rproj` dans RStudio.
 3. Tapez `shiny::runApp()` dans la console. Le tableau de bord s'ouvre dans le navigateur.
 
 ## Chaque mois, dans cet ordre
