@@ -1,0 +1,6 @@
+# normalise text line endings in the repository; Windows checkouts get CRLF
+* text=auto
+
+# binary files: never diffed or converted
+*.xlsx binary
+*.png  binary

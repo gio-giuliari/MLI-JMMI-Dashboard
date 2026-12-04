@@ -1,0 +1,15 @@
+# RStudio / R session files
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+
+# Excel lock files
+~$*
+
+# Files written by a pipeline run started outside the app (the app runs in a temporary folder)
+output/
+ressources/labels_questions_others.xlsx
+
+# Profiling output
+*.Rprof
