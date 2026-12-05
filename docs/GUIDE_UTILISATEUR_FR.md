@@ -89,6 +89,10 @@ Les valeurs -999 (« ne sait pas ») et les réponses du type « RAS » sont mis
 - **USD :** cours de référence de la BCEAO de la période de collecte. Il est pré-rempli à 601,41 XOF (cours du 01/12/2026) ; à vérifier chaque mois sur <https://www.bceao.int>.
 - Le tableau de bord refuse un taux EUR différent de 655,957, des taux EUR et USD inversés, ou un taux USD hors de 400 à 900 XOF. Entre 400 et 520 ou entre 700 et 900, il lance le traitement mais affiche un avertissement.
 
+## La page de synthèse
+- Elle reprend les chiffres de la fiche d'information : MEB par cercle, écarts et évolution des prix, fonctionnalité des marchés (score par cercle et par dimension, accès, disponibilité, stocks, approvisionnement, clients et vendeurs).
+- Les **messages clés** et les paragraphes **« Lecture »** sont un **projet de texte**, rédigé automatiquement à partir des chiffres du mois. Ils ne connaissent pas le contexte (sécurité, saison, carburant, informations des partenaires) : vérifiez-les, complétez-les et reformulez-les avant de les reprendre dans la fiche.
+
 ## Ce qu'il faut savoir sur le panier alimentaire du MEB
 - **Composition par zone :** le panier dépend de la zone du CWG (ancienne région). Seules la céréale et le tubercule changent : mil, maïs et pomme de terre à Sikasso, riz, ou semoule à Kidal.
 - **Calcul :** le coût est calculé par cercle (marché) et pour l'ensemble des marchés (pas de total par région ni par zone du CWG). Il est donné par personne et pour un ménage de 5 personnes. La colonne Note indique, pour chaque cercle, les articles payés au prix de secours.

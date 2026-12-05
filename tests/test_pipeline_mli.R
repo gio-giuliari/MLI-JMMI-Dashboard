@@ -225,6 +225,10 @@ if ("analyse" %in% etapes) {
   verifier(all(vapply(parties_sfm, function(p) grepl(p, h), logical(1))) && grepl(sfm_nat_txt, h, fixed = TRUE) &&
            lengths(regmatches(h, gregexpr("class='pastille'", h))) >= 41,
            paste0("synthese : fonctionnalite des marches (SFM national ", sfm_nat_txt, ", tableau des 40 cercles par dimension, acces, disponibilite, stocks, approvisionnement, clients et vendeurs)"))
+  n_lect <- lengths(regmatches(h, gregexpr("class='lecture'", h)))
+  verifier(grepl("Messages clés", h, fixed = TRUE) && grepl("projet de texte", h, fixed = TRUE) && n_lect >= 8 && grepl("Écarts de prix entre marchés</h2>", h, fixed = TRUE) &&
+           grepl(paste0("Le panier alimentaire du MEB coûte ", nat_txt), h, fixed = TRUE) && !grepl("à  |à [.,;]|  ;|\\(\\)| \\.", gsub("<[^>]+>", "", sub("<style>.*</style>", "", h))),
+           paste0("synthese : messages cles (projet de texte), ", n_lect, " paragraphes « Lecture », ecarts de prix entre marches ; pas de fragment vide"))
   prec <- meb; prec$Mois[!is.na(prec$Mois)] <- "Novembre"
   prec$`Coût par personne (XOF)` <- num(prec$`Coût par personne (XOF)`) / 1.05
   # « Prix médian par article » du mois precedent : meme disposition, prix / 1,05 (sans styles : aucun prix de secours repere)
@@ -250,8 +254,12 @@ if ("analyse" %in% etapes) {
   verifier(nrow(ep) == 28 && all(abs(num(ep$`Évolution`) - 0.05) < 1e-9, na.rm = TRUE) && sum(!is.na(num(ep$`Évolution`))) == 28,
            paste0("Evolution des prix : ", sum(!is.na(num(ep$`Évolution`))), " articles, +5,0 % partout (ensemble des marches)"))
   SYN2 <- attr(r2, "synthese"); h2 <- if (!is.null(SYN2) && file.exists(SYN2)) paste(readLines(SYN2, encoding = "UTF-8", warn = FALSE), collapse = " ") else ""
-  verifier(grepl("Évolution des prix depuis Novembre 2026", h2, fixed = TRUE) && grepl("+5,0", h2, fixed = TRUE),
-           "synthese avec mois precedent : section « Évolution des prix depuis Novembre 2026 » (+5,0 %)")
+  h2 <- gsub("[  ]", " ", h2)
+  verifier(grepl("Évolution des prix depuis novembre 2026", h2, fixed = TRUE) && grepl("+5,0", h2, fixed = TRUE),
+           "synthese avec mois precedent : section « Évolution des prix depuis novembre 2026 » (+5,0 %)")
+  verifier(grepl("Le MEB alimentaire a augmenté de 5,0 % depuis novembre 2026", h2, fixed = TRUE) &&
+           grepl("le coût du panier alimentaire du MEB de l'ensemble des marchés a augmenté de 5,0 %", h2, fixed = TRUE),
+           "synthese avec mois precedent : message cle et lecture « le MEB a augmenté de 5,0 % depuis novembre 2026 »")
   file.rename(attr(r2, "dest"), sub("\\.xlsx$", "_test_evolution.xlsx", attr(r2, "dest")))
   if (!is.null(SYN2) && file.exists(SYN2)) file.rename(SYN2, sub("\\.html$", "_test_evolution.html", SYN2))
   file.rename(AN_GARDE, AN)

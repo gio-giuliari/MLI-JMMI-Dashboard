@@ -1468,6 +1468,14 @@ tryCatch({
   }
   fonct_syn <- tryCatch(syn_indicateurs_fonct(clean_mfs, kobo_survey, kobo_choices, lib_article_syn),
                         error = function(e) { avertir("Synthèse : indicateurs de fonctionnalité non calculés (", conditionMessage(e), ")."); NULL })
+  # textes d'interpretation : couts par groupe d'aliments (ensemble des marches), prix par cercle, evolutions par cercle
+  groupes_syn <- { g <- unlist(meb_res$national[1, grep("^groupe__", names(meb_res$national))]); setNames(as.numeric(g), sub("^groupe__", "", names(g))) }
+  prix_syn <- prix_cercles_df %>%
+    transmute(niveau, region = admin1_label, cercle = admin2_label, variable, article, unite, n_prix, mediane_cercle, prix, source,
+              alimentaire = tolower(as.character(meb_params$articles$alimentaire[match(variable, meb_params$articles$variable)])) %in% c("oui", "true", "vrai", "1")) %>%
+    as.data.frame()
+  meb_evo_syn <- if (isTRUE(evo_done)) { e <- as.data.frame(evo); data.frame(niveau = e$Niveau, region = e$`Région`, cercle = e$Cercle, prec = e[[5]], cur = e[[6]], evolution = e$`Évolution`) } else NULL
+  evo_cer_syn <- if (isTRUE(evo_prix_done)) ev %>% filter(niveau == "cercle") %>% transmute(region = admin1_label, cercle = admin2_label, article, evolution, secours) %>% as.data.frame() else NULL
   dates_col <- suppressWarnings(as.Date(clean_data$date))
   d_syn <- list(
     periode = paste(MOIS_AFFICHE, ANNEE), fichier = basename(out_path), taille = meb_params$taille_menage, eur = EUR_XRATE, usd = USD_XRATE,
@@ -1486,6 +1494,7 @@ tryCatch({
     sfm = sfm_syn, sfm_nat = nat_functionality, sfm_nat_score = nat_score, sfm_nat_dims = sfm_nat_syn, sfm_couleurs = sfm_coul, sfm_texte = sfm_txt,
     sfm_niveaux = list(grave = MFS_LVL_SEVERE, mauvaise = MFS_LVL_POOR),
     fonct = fonct_syn,
+    groupes = groupes_syn, prix_cercles = prix_syn, meb_evo = meb_evo_syn, evo_cercles = evo_cer_syn,
     nettoyage = c(paste0(syn_n(n_supp), " entretiens supprimés", if (!is.na(n_refus)) paste0(", dont ", n_refus, " sans consentement") else ""),
                   paste0(syn_n(n_equipe), " valeurs corrigées ou vidées par l'équipe de suivi (classeur « suivi à vérifier » et journaux manuels)"),
                   paste0(syn_n(n_auto), " réponses « ne sait pas » (-999) ou sans contenu (RAS…) vidées automatiquement"),
